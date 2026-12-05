@@ -427,7 +427,7 @@ CI 会在 Node 22 和 Node 24 上执行完整产品检查与当前契约比较�
 - [用户试点方案](docs/user-pilot.md)
 - [测试策略](docs/testing-strategy.md)
 - [远程部署重新立项准入条件](docs/remote-deployment-considerations.md)
-- [v1.10.0 发布说明](docs/releases/v1.10.0.md)
+- [v1.10 实现归档](docs/superpowers/plans/2026-07-29-v1.10.0-contract-evaluation.md)
 - [v1.9.0 发布说明](docs/releases/v1.9.0.md)
 - [AI 编码智能体冒烟测试](docs/ai-coding-agent-smoke-test.md)
 - [更新日志](CHANGELOG.md)

@@ -228,5 +228,5 @@ The following records implementation work included in 1.11.0. It does not assert
 [1.7.1]: https://github.com/SakuraCianna/agentic-sdlc-mcp/releases/tag/v1.7.1
 [1.8.0]: https://github.com/SakuraCianna/agentic-sdlc-mcp/releases/tag/v1.8.0
 [1.9.0]: https://github.com/SakuraCianna/agentic-sdlc-mcp/releases/tag/v1.9.0
-[1.10.0]: docs/releases/v1.10.0.md
+[1.10.0]: docs/superpowers/plans/2026-07-29-v1.10.0-contract-evaluation.md
 [1.11.0]: https://github.com/SakuraCianna/agentic-sdlc-mcp/releases/tag/v1.11.0

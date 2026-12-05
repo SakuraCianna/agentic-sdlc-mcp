@@ -1553,7 +1553,7 @@ interface ToolDependencies {
 
 ### v1.10: MCP 契约、Inspector 与 Agent Evaluation
 
-> **状态：历史实现基线完成（记录于 2026-08-13），内容已随 1.11.0 公开分发。** T0–T12 的稳定 MCP SDK 2.0.0、本地 2025/2026 双 era、不可变 v1.9.0 契约基线、Inspector/Conformance、12 场景评测、13 项预算、11 项故障矩阵和 Node 24 门禁均已有实现。65 files / 1526 tests 与覆盖率 96.66/91.64/97.46/97.36 是当时的归档基线，不是当前维护变更的最新运行结果。以下逐阶段 CI/使用记录保留其历史语境，不能替代当前 commit 的本机、远端或公开分发核验。required CI 不运行 live-model，也没有引入远程 OAuth、多租户、共享 session store 或公网监听。历史资料见 [v1.10.0 实施计划](superpowers/plans/2026-07-29-v1.10.0-contract-evaluation.md)和[原发布说明文档](releases/v1.10.0.md)。
+> **状态：历史实现基线完成（记录于 2026-08-13），内容已随 1.11.0 公开分发。** T0–T12 的稳定 MCP SDK 2.0.0、本地 2025/2026 双 era、不可变 v1.9.0 契约基线、Inspector/Conformance、12 场景评测、13 项预算、11 项故障矩阵和 Node 24 门禁均已有实现。65 files / 1526 tests 与覆盖率 96.66/91.64/97.46/97.36 是当时的归档基线，不是当前维护变更的最新运行结果。以下逐阶段 CI/使用记录保留其历史语境，不能替代当前 commit 的本机、远端或公开分发核验。required CI 不运行 live-model，也没有引入远程 OAuth、多租户、共享 session store 或公网监听。历史计划与未发布版本的发布草稿已合并为[实现归档](superpowers/plans/2026-07-29-v1.10.0-contract-evaluation.md)，其中区分远端检查、PR 自报验证与独立终审记录缺口。
 
 > **T3 进展（2026-08-01）：** 本地 stdio 与 loopback HTTP 已显式提供 2025/2026 双 era，保留 legacy fallback、Host/Origin/100 KiB body limit、无状态 JSON 响应和 local-only 边界；modern wire metadata 由官方 SDK 生成。本地 Node 24 已通过 51 files/1177 tests、47 条 integration、13 tools/5 resources contract check 与 95.22/91.16/95.57/95.88 coverage，Node 22/24 CI 均通过。2025 stateless HTTP 无 session/client identity，不能把独立取消 POST 安全关联到原请求；跨时代 header/body 冲突会明确拒绝，factory/serving 异常只返回有界 JSON-RPC 500。两个 era 的 async factory pre-abort 与 handler shutdown 即使 factory 不释放也会立即 499，迟到 server 会关闭；modern handoff 同 tick 竞态、启动真实 `dist/index.js` 的隔离 stdio child 和 watch 排除均已有显式测试与文档。
 

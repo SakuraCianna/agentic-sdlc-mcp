@@ -427,7 +427,7 @@ Keep tokens, credentials, private repository content, and generated local config
 - [User pilot plan](docs/user-pilot.md)
 - [Testing strategy](docs/testing-strategy.md)
 - [Remote deployment re-entry criteria](docs/remote-deployment-considerations.md)
-- [v1.10.0 release notes](docs/releases/v1.10.0.md)
+- [v1.10 implementation archive](docs/superpowers/plans/2026-07-29-v1.10.0-contract-evaluation.md)
 - [v1.9.0 release notes](docs/releases/v1.9.0.md)
 - [AI coding agent smoke test](docs/ai-coding-agent-smoke-test.md)
 - [Changelog](CHANGELOG.md)
