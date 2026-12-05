@@ -114,7 +114,7 @@ MCP 评审连接可设置 `SDLC_CONFIG_MODE=envonly` 跳过 home/`.env` 配置�
 
 ## 从 npm 安装
 
-需要 Node.js 22 或更高版本，GitHub Actions 验证 Node 22/24。精确 2.0.0 公开分发核验完成前，使用审阅后的源码或 tarball；发布后再运行：
+需要 Node.js 22 或更高版本，GitHub Actions 验证 Node 22/24。精确 2.0.0 的 npm 与 MCP Registry 分发[已核验](docs/releases/v2.0.0.md#publication-record)：
 
 ```powershell
 npx -y agentic-sdlc-mcp@2.0.0
@@ -129,7 +129,7 @@ agentic-sdlc-mcp
 
 默认传输方式是 stdio。多数 MCP 客户端会自动启动这个包，不需要提前在另一个终端中运行。
 
-以上命令在精确 2.0.0 公开可用后使用；候选验证使用审阅后的本地构建或 tarball。升级后重启 MCP 连接并检查 discovery；只有 `initialize` 能力的客户端应继续固定 1.11.0。
+升级后重启 MCP 连接并检查 discovery；只有 `initialize` 能力的客户端应继续固定 1.11.0。
 
 ## 让编码智能体帮你安装
 

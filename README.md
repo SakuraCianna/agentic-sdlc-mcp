@@ -114,7 +114,7 @@ For MCP review sessions, set `SDLC_CONFIG_MODE=envonly` to avoid home/`.env` con
 
 ## Install from npm
 
-You need Node.js 22 or newer. Node 22 and 24 are tested in GitHub Actions. Until exact 2.0.0 publication is verified, use a reviewed checkout or tarball. After publication, run:
+You need Node.js 22 or newer. Node 22 and 24 are tested in GitHub Actions. Exact 2.0.0 npm and MCP Registry publication is [verified](docs/releases/v2.0.0.md#publication-record):
 
 ```powershell
 npx -y agentic-sdlc-mcp@2.0.0
@@ -129,7 +129,7 @@ agentic-sdlc-mcp
 
 The default transport is stdio. Most MCP clients should start the package for you instead of running it in a separate terminal.
 
-Use these commands after exact version 2.0.0 is publicly available; validate candidates from a reviewed build or tarball. Restart MCP connections after upgrading and inspect discovery. Clients that only implement `initialize` should stay pinned to 1.11.0.
+Restart MCP connections after upgrading and inspect discovery. Clients that only implement `initialize` should stay pinned to 1.11.0.
 
 ## Let a coding agent set it up
 

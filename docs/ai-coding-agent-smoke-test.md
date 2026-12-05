@@ -1,6 +1,8 @@
 # Generic AI Coding Agent Smoke Test Guide
 
-This guide targets clients that implement MCP `2026-07-28`. Version 2.0.0 rejects the old `initialize` handshake; a client that only speaks the old protocol must use published 1.11.0. Use the same validation path for command-line, IDE and desktop clients after confirming their modern-protocol support. See [migration and validation status](releases/v2.0.0.md).
+This guide targets clients that implement MCP `2026-07-28`. Published version 2.0.0 rejects the old `initialize` handshake; a client that only speaks the old protocol must use published 1.11.0. Use the same validation path for command-line, IDE and desktop clients after confirming their modern-protocol support. See the [release and validation record](releases/v2.0.0.md).
+
+On 2026-12-06, Codex CLI 0.174.0-alpha.17 completed modern stdio discovery and static resource reading against the local 2.0.0 build, an installed tarball and the exact public npm installation. This model-free check does not establish that the GitHub-backed steps below ran, or that other hosts are compatible. See the [actual client check](releases/v2.0.0.md#actual-coding-client-check).
 
 The smoke test verifies three things; actual setup time depends on the client and repository permissions:
 
