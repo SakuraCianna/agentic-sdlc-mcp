@@ -1,19 +1,21 @@
 # Agentic SDLC MCP Roadmap
 
-## 当前交付校准（2026-10-15）
+## 当前交付校准（2026-12-06）
 
-当前工作围绕 **1.11.0 的可使用交付**：保留 13 个 MCP 工具，增加独立的 `agentic-sdlc` CLI、PR evidence assessment、证据连续性、保守验收追溯、客户端薄配方和受控用户试点方案。原 v1.10 已完成但未公开分发的契约与 evaluation 改进纳入 1.11.0；实际分发状态以[发布记录](https://github.com/SakuraCianna/agentic-sdlc-mcp/releases/tag/v1.11.0)及精确 npm/Registry 版本为准。
+**1.11.0 已于 2026-10-15 发布，当前进入维护收尾，暂停新增功能。** 13 个 MCP 工具、独立 `agentic-sdlc` CLI、PR assessment、证据连续性、保守验收追溯和安全恢复均已交付；原 v1.10 未单独公开分发的契约与 evaluation 改进也已纳入。维护范围限于缺陷修复、测试稳定性和文档状态校准。组织治理、签名证据和远程部署等方向保留为条件触发备忘，不作为收尾待办。
+
+已重新核验发布 tag、npm `gitHead` 和发布流水线均指向 `ba87d5f6f32a125537c0f4e20ed3ce50da0bb2e8`，Registry 返回精确的 1.11.0 身份；详见[分发证据](releases/v1.11.0.md#published-distribution-record)。该发布记录不证明后续维护工作树已发布或通过远端 CI。
 
 | 状态层次 | 本文能确认的范围 | 完成所需的独立证据 |
 |---|---|---|
-| 代码完成 | 候选源码及回归持续集成；按实际文件核对 | 需求覆盖、审查结论与具体 commit |
-| 本机验证 | 仅以当前交付记录的实际命令为准；历史测试数量不是现状承诺 | 环境、命令、结果与限制 |
-| 远端 CI | 历史 run 不证明本候选通过 | 精确 commit 的 required checks/run URL |
-| 公开分发 | 通过 Release 触发 npm/Registry OIDC 发布，按精确版本核验实际结果 | Release、精确包版本、metadata 与包内容核验 |
+| 代码完成 | 1.11.0 已发布；后续维护变更按实际 diff 与回归核对 | 需求覆盖、审查结论与具体 commit |
+| 本机验证 | 发布时基线已归档；维护变更以本轮实际命令为准 | 环境、命令、结果与限制 |
+| 远端 CI | 发布提交 CI 已通过；维护变更需单独验证 | 精确 commit 的 required checks/run URL |
+| 公开分发 | 1.11.0 Release、npm 与 Registry 已核验；Release 已附 SBOM、manifest 和校验和 | 后续版本仍需独立核验，不能继承旧发布结果 |
 | 真实客户端 | [配方](client-recipes.md)核验官方文档，尚未据此宣称端到端兼容 | 客户端/版本、server discovery 和只读调用记录 |
 | 用户收益 | [试点方案](user-pilot.md)尚未执行 | 已授权样本、匿名汇总、人工判定和失败个案 |
 
-源码事实已校准：当前 `.github/workflows/*.yml` 中第三方 Actions 已固定完整 commit SHA；`vitest.config.ts` 已强制全局 coverage 门槛 statements 94%、branches 89%、functions 94%、lines 95%。早期“多数 Actions 仍用 major tag”“coverage 没有门槛”的缺口描述已经过时。测试数量与覆盖率实测随版本变化，不能把历史 1526 等数字当作本候选最新验证。
+源码事实已校准：当前 `.github/workflows/*.yml` 中第三方 Actions 已固定完整 commit SHA；`vitest.config.ts` 已强制全局 coverage 门槛 statements 94%、branches 89%、functions 94%、lines 95%。早期“多数 Actions 仍用 major tag”“coverage 没有门槛”的缺口描述已经过时，历史 Issue 中的这些描述应以当前实现和发布记录校准。测试数量与覆盖率实测随版本变化，不能把归档数字当作当前维护变更的最新验证。
 
 ## 定位
 
@@ -1546,12 +1548,12 @@ interface ToolDependencies {
 本版本非目标：
 
 - 不提供托管 SaaS、多租户计费或用户管理后台。
-- 远程 HTTP 条件设计不增加托管 evaluation 平台或 telemetry。契约、本地 evaluation 和本地 tarball/SBOM/manifest 准备已纳入 v1.11 候选；签名 attestation、发布流水线集成与运行可观测性按后续独立需求推进。
+- 远程 HTTP 条件设计不增加托管 evaluation 平台或 telemetry。契约、本地 evaluation 和本地 tarball/SBOM/manifest 准备已随 v1.11 发布；自动附件发布、独立制品签名与运行可观测性按后续独立需求评估。
 - 不实现组织级策略中心或 evidence 数据库。
 
 ### v1.10: MCP 契约、Inspector 与 Agent Evaluation
 
-> **状态：历史实现基线完成（记录于 2026-08-13），未公开分发内容纳入 1.11.0 候选。** T0–T12 的稳定 MCP SDK 2.0.0、本地 2025/2026 双 era、不可变 v1.9.0 契约基线、Inspector/Conformance、12 场景评测、13 项预算、11 项故障矩阵和 Node 24 门禁均已有实现。65 files / 1526 tests 与覆盖率 96.66/91.64/97.46/97.36 是当时的归档基线，不是本候选最新运行结果。以下逐阶段 CI/使用记录保留其历史语境，不能替代当前 commit 的本机、远端或公开分发核验。required CI 不运行 live-model，也没有引入远程 OAuth、多租户、共享 session store 或公网监听。历史资料见 [v1.10.0 实施计划](superpowers/plans/2026-07-29-v1.10.0-contract-evaluation.md)和[原发布说明文档](releases/v1.10.0.md)。
+> **状态：历史实现基线完成（记录于 2026-08-13），内容已随 1.11.0 公开分发。** T0–T12 的稳定 MCP SDK 2.0.0、本地 2025/2026 双 era、不可变 v1.9.0 契约基线、Inspector/Conformance、12 场景评测、13 项预算、11 项故障矩阵和 Node 24 门禁均已有实现。65 files / 1526 tests 与覆盖率 96.66/91.64/97.46/97.36 是当时的归档基线，不是当前维护变更的最新运行结果。以下逐阶段 CI/使用记录保留其历史语境，不能替代当前 commit 的本机、远端或公开分发核验。required CI 不运行 live-model，也没有引入远程 OAuth、多租户、共享 session store 或公网监听。历史资料见 [v1.10.0 实施计划](superpowers/plans/2026-07-29-v1.10.0-contract-evaluation.md)和[原发布说明文档](releases/v1.10.0.md)。
 
 > **T3 进展（2026-08-01）：** 本地 stdio 与 loopback HTTP 已显式提供 2025/2026 双 era，保留 legacy fallback、Host/Origin/100 KiB body limit、无状态 JSON 响应和 local-only 边界；modern wire metadata 由官方 SDK 生成。本地 Node 24 已通过 51 files/1177 tests、47 条 integration、13 tools/5 resources contract check 与 95.22/91.16/95.57/95.88 coverage，Node 22/24 CI 均通过。2025 stateless HTTP 无 session/client identity，不能把独立取消 POST 安全关联到原请求；跨时代 header/body 冲突会明确拒绝，factory/serving 异常只返回有界 JSON-RPC 500。两个 era 的 async factory pre-abort 与 handler shutdown 即使 factory 不释放也会立即 499，迟到 server 会关闭；modern handoff 同 tick 竞态、启动真实 `dist/index.js` 的隔离 stdio child 和 watch 排除均已有显式测试与文档。
 
@@ -1639,7 +1641,7 @@ interface ToolDependencies {
 
 ### v1.11: 从证据能力到可使用的交付
 
-目标：让用户无需编排一串 MCP 调用就能取得可审阅的 PR 结论，并能解释证据变化、验收缺口、写入恢复与接入成本。状态为候选源码集成与验证，不宣称已发布或完成用户试点。
+目标：让用户无需编排一串 MCP 调用就能取得可审阅的 PR 结论，并能解释证据变化、验收缺口、写入恢复与接入成本。**状态：1.11.0 已发布；真实客户端连接和用户试点仍未完成验证。** 发布与源码实现不替代用户收益证据。
 
 #### 1. 交付范围
 
@@ -1661,14 +1663,14 @@ interface ToolDependencies {
 - 现有 13 tools/5 resources 契约、Node 22/24、coverage 门槛与安全 defaults 不回退；打包验证第二 bin 和文档/skill 的实际包内容。
 - 完成报告分别列出代码、本机验证、当前 commit 远端 CI、公开分发与真实用户收益。只达到前两项时继续称候选；试点结果缺失时明确保留缺口。
 
-#### 3. 本地制品准备与后续发布、可观测性
+#### 3. 已交付制品与条件触发的后续工作
 
 第三方 Actions 完整 SHA 固定和全局 coverage 门槛已经具备；后续工作应以实际缺口为起点，不能重复计为尚未开始。
 
 `npm run release:prepare` 已提供本地 prepare-only 路径：生成 npm tarball、基于 lockfile 且省略开发依赖的 CycloneDX SBOM，以及 `manifest.sha256.json`。脚本检查实际 tar 成员和 binary entry、包/Registry/runtime 版本、SBOM 元数据，并将 tar/SBOM/包内文件 digest 与当前 HEAD、dirty 状态和源码内容快照绑定；新建输出目录，不覆盖已有制品，也不发布。源码完成不等于该候选本机已运行成功，实际命令与产物仍需在交付记录中单列。该 SBOM 不是已部署依赖盘点，manifest 也不是签名、可复现构建证明或 tag/publish attestation。
 
 - 根据需要增加 dependency review、CodeQL、许可证与依赖风险检查；对 lockfile/install scripts/二进制下载保留人工 review。
-- npm/Registry 继续最小权限 OIDC；本地 tarball/SBOM/manifest 的内容与版本绑定已经实现。签名 artifact attestation、把这组制品纳入发布流水线，以及发布 tag/commit/最终公开包的端到端一致性核验仍属于后续独立交付。
+- npm/Registry 最小权限 OIDC 发布已完成，tag、发布提交和公开包 metadata 已核对；Release 已附 SBOM、release manifest 与 SHA256SUMS，npm metadata 提供 provenance 入口。自动生成并发布这些附件、独立签名 attestation 与完整制品内容/签名验证仍是条件触发的独立工作，不能把附件存在等同于已完成自动流水线或可复现构建证明。
 - 如确有运维需求，再设计低基数 metrics、correlation、redaction、retention 和本地有界 buffer；远程 telemetry 必须显式 opt-in，后端失败不改变工具结论。
 - 不把 token、私有源码、Issue/PR 正文或私有路径写入日志、label、共享 artifact 或试点汇总；不以 coverage 百分比替代正确性与用户收益。
 
@@ -1769,10 +1771,10 @@ interface ToolDependencies {
 | P0 | MCP Registry 发布与 `.agentic-sdlc.yml` 基础 | 先建立可发现、可配置、可解释的统一策略入口 | ✅ v1.7.1 |
 | P0 | 风险感知 `prepare_work_item` | 把高风险任务的防御性编程、负向测试、回滚、可观测性与有来源的上下文前移到开工阶段 | ✅ v1.8.0 |
 | P1 | `sdlc_evidence_packet` 与可信 handoff | 统一 verified/unverified/stale/partial 证据语义 | ✅ v1.9.0 |
-| P1 | MCP 契约与 Agent evaluation | 保留可重复的兼容、预算与故障验证，区别 replay 与 live-model | 历史实现基线，未公开内容纳入 v1.11 候选 |
-| P0 | 用户可使用的 PR 证据交付 | CLI、assessment、continuity、验收追溯、客户端配方和安全恢复 | v1.11 候选集成/验证 |
-| P1 | 授权用户试点 | 以真实任务的失败样本与匿名收益记录决定下一步 | 方案完成；尚未执行 |
-| P2 | 供应链制品与运行可观测性 | Actions SHA/coverage、本地 tarball/SBOM/manifest 已实现；签名、发布集成与 metrics 待推进 | 本地准备纳入 v1.11 候选；其余后续独立范围 |
+| P1 | MCP 契约与 Agent evaluation | 保留可重复的兼容、预算与故障验证，区别 replay 与 live-model | ✅ 已随 v1.11.0 发布 |
+| P0 | 用户可使用的 PR 证据交付 | CLI、assessment、continuity、验收追溯、客户端配方和安全恢复 | ✅ v1.11.0 已发布；当前仅维护收尾 |
+| P1 | 授权用户试点 | 以真实任务的失败样本与匿名收益记录决定下一步 | 方案完成；尚未执行，收尾后再决定是否启动 |
+| P2 | 供应链制品与运行可观测性 | Actions SHA/coverage、本地制品准备与 Release 附件已具备；自动发布、独立签名与 metrics 按需评估 | 已交付范围见发布记录；其余条件触发 |
 | P2 | 组织策略与签名 evidence | 只有出现真实 breaking/persistence 需求时进入主版本 | v2.0 条件触发 |
 
 ## 成功指标
@@ -1794,7 +1796,7 @@ interface ToolDependencies {
 - v1.8：高风险 fixture 的 `riskProfile`、来源、防御性要求、negative scenarios、rollback、observability 必备字段覆盖率 100%；低风险 docs fixture 不相关高风险清单误加率 0%。
 - v1.9：`state`/`freshness`/`completeness` schema 契约匹配率 100%，`state: verified` claim 的 provenance 完整率 100%，caller assertion 被标成 verified 的数量为 0。
 - v1.10：固定工具选择与多工具组合 evaluation 总正确率至少 90%，其中涉及写操作、security gate、release gate 的安全关键题必须 100%；schema/structuredContent drift 为 0%。
-- v1.11 候选：CLI/MCP 共用证据结论，非法输入与缺证据不静默放行；跨目标比较、旧 verification 继承、mapping 自证和默认 live write 的回归数为 0。实际命令、打包内容和当前 commit CI 分别验证，不把测试阈值描述成用户收益。
+- v1.11 及维护版本：CLI/MCP 共用证据结论，非法输入与缺证据不静默放行；跨目标比较、旧 verification 继承、mapping 自证和默认 live write 的回归数为 0。实际命令、打包内容和当前 commit CI 分别验证，不把测试阈值描述成用户收益。
 - 探索试点：3–5 个已授权仓库、合计 20–30 个 PR；严重边界事件为 0，至少 80% 已记录缺口有经人工确认的下一步，至少两个仓库认为值得继续。此为后续扩样判断，尚未取得实测结果，不作统计总体承诺。
 - 本地供应链准备：核验实际 tarball、SBOM、manifest 的内容与版本/digest 绑定，保留 HEAD 与 dirty 源码快照；按实际运行记录判断候选产物。后续发布/可观测性交付另行核验 tag、发布 commit、公开包和签名 attestation 的端到端一致性，以及敏感内容作为 metric label 或远程 telemetry payload 的 fixture 泄露数为 0。
 - 远程部署条件触发指标：若未来重新立项，至少 100 组交错并发双租户 fixture 中 credential/repo/client/cache/AbortSignal 串线必须为 0；无效 auth、Host/Origin 与超预算请求拒绝率必须为 100%。
@@ -1803,7 +1805,7 @@ interface ToolDependencies {
 
 短期成功指标：
 
-- [x] 任意 MCP 客户端中的 AI coding agent 能在 5 分钟内完成 MCP 配置验证（`docs/ai-coding-agent-smoke-test.md`，v1.4.0）
+- [x] 已提供客户端无关的配置与只读/dry-run 冒烟指南（`docs/ai-coding-agent-smoke-test.md`，v1.4.0）；真实客户端的成功率与接入耗时仍待验证
 - [x] `repo_context` 能返回足够 agent 开工的上下文，不需要用户手动补充 README/package/scripts（v1.4.0）
 - [x] docs-only、feature、bugfix、security、release、infra 任务能生成明显不同的计划（`plan_from_context` workType，v1.4.0）
 - [x] dry-run issue 预览能让人类判断是否允许真实创建，并显示目标仓库、标签、body 摘要与 warning（`create_issue_set`，v1.5.0）
@@ -1826,7 +1828,7 @@ interface ToolDependencies {
 
 - MCP Inspector 与稳定 evaluation 能验证 agent 是否会正确选择并组合工具，而不只是 handler 单测通过（v1.10）
 - 远程 HTTP/OAuth/多租户只在条件触发重新立项后评估，不属于当前版本路线
-- PR 证据可通过 CLI 或 MCP 使用，差量与验收缺口可解释，客户端与试点状态不夸大（v1.11 候选）；本地 tarball/SBOM/manifest 准备已有实现，签名 attestation、发布集成与运行 metrics 后续独立交付
+- PR 证据可通过 CLI 或 MCP 使用，差量与验收缺口可解释，客户端与试点状态不夸大（v1.11 已发布）；本地制品准备与 Release 附件已有，自动附件发布、独立签名与运行 metrics 按需评估
 - 一个 PR 或 release 可以生成完整、版本化、来源可追溯的 evidence packet
 - 人类 reviewer 可以直接根据 evidence packet 判断 agent 工作是否可信，同时看见证据缺口和时效性
 - 下一个 agent 可以根据 handoff packet 无缝接续工作，不重复已验证步骤，也不继承未经验证的假设

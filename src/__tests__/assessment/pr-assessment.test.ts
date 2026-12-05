@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { assessPullRequest, PrAssessmentSchema, renderPrAssessment } from "../../assessment/pr-assessment.js";
+import { compareEvidencePackets } from "../../assessment/continuity.js";
 import { createGithubContractFixture } from "../fixtures/github-contract-fixtures.js";
 import { createReadyPrFixture, TEST_PR_HEAD, TEST_PR_BASE } from "../fixtures/pr-assessment-fixture.js";
 
@@ -29,6 +30,32 @@ describe("PR decision delivery", () => {
     expect(result.decision).toBe("blocked");
     expect(result.blockers.some((item) => item.source === "gate" && item.action.length > 0)).toBe(true);
     expect(result.packet.summary.idsByState.failed).toContain("gate:decision");
+  });
+
+  it("compares an unchanged complete assessment without treating its scope as missing evidence", async () => {
+    const result = await assessPullRequest({ ref, pullNumber: 7 }, docsFixture().octokit);
+    const context = { baseSha: result.subject.baseSha, policyDigest: result.policyDigest, toolVersion: result.generatorVersion };
+    const comparison = compareEvidencePackets(result.packet, result.packet, { previousContext: context, currentContext: context });
+
+    expect(result.decision).toBe("ready_for_review");
+    expect(comparison).toMatchObject({ comparison: "valid", requiresRevalidation: false, verificationInherited: false, invalidations: [] });
+    expect(comparison.unchanged.map((item) => item.id)).toEqual(["gate:decision", "review:standard"]);
+    expect(result.scope).toContain("Not proof of business acceptance, deployment health or complete security.");
+    expect(renderPrAssessment(result)).toContain("Human review remains required");
+  });
+
+  it("still requires revalidation when an assessment has an actual collection gap", async () => {
+    const fixture = docsFixture();
+    fixture.checksListForRef.mockRejectedValue({ status: 403 });
+    const result = await assessPullRequest({ ref, pullNumber: 7 }, fixture.octokit);
+    const context = { baseSha: result.subject.baseSha, policyDigest: result.policyDigest, toolVersion: result.generatorVersion };
+    const comparison = compareEvidencePackets(result.packet, result.packet, { previousContext: context, currentContext: context });
+
+    expect(result.decision).not.toBe("ready_for_review");
+    expect(result.metrics.degraded).toBe(true);
+    expect(comparison.requiresRevalidation).toBe(true);
+    expect(comparison.verificationInherited).toBe(false);
+    expect(comparison.invalidations.map((item) => item.code)).toEqual(expect.arrayContaining(["evidence_incomplete", "incomplete_packet"]));
   });
 
   it("retains pending evidence without promoting it to ready", async () => {

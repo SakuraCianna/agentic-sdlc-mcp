@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Release history is also available on the [GitHub Releases page](https://github.com/SakuraCianna/agentic-sdlc-mcp/releases).
 
+## [Unreleased]
+
+### Fixed
+
+- Keep the PR assessment's general scope disclaimer separate from evidence limitations, avoiding false `incomplete_packet` invalidations for unchanged complete snapshots while retaining revalidation for actual evidence gaps. Previously saved snapshots are not rewritten.
+- Allow bounded Inspector fixture cold startup under parallel test load, retain hard failure/cleanup deadlines, and ensure real HTTP fixture tests close child processes when assertions fail.
+- Reconcile roadmap, delivery plan and adoption docs with the published 1.11.0 Release/npm/Registry evidence; preserve unverified client and user-pilot status and distinguish existing Release attachments from future publication automation.
+
 ## [1.11.0] - 2026-10-15
 
 - Add a read-only workflow CLI, opt-in PR evidence Actions, diagnostics, evidence comparison and conservative acceptance traceability.

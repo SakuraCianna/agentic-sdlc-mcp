@@ -116,16 +116,17 @@ export async function assessPullRequest(input: AssessPullRequestInput, octokit: 
       collectedAt, provenance, reason, limitations: incomplete ? ["One or more sources were incomplete or changed during assessment."] : [],
       recommendedNextActions: passed && !incomplete ? [] : ["Resolve the reported blockers or evidence gaps and reassess."],
     });
+    // Packet limitations describe evidence gaps; general assessment boundaries belong in scope.
     const packet = buildEvidencePacket({ generatorVersion: SERVER_INFO.version, subject, collectedAt, evidence: [
       item("gate:decision", "quality_gate", gate.conclusion === "passing", gate.conclusion === "failing" || gate.conclusion === "needs_review", `Quality gate conclusion: ${gate.conclusion}.`),
       item("review:standard", "standards_review", review.conclusion === "pass", review.conclusion === "needs_changes", `Rule-based review conclusion: ${review.conclusion}.`),
-    ], budget: { maxGithubRequests: maxRequests, collectionTimeoutMs: input.timeoutMs ?? 30_000 }, limitations: ["This is a decision snapshot, not proof of business acceptance, deployment health or complete security."] });
+    ], budget: { maxGithubRequests: maxRequests, collectionTimeoutMs: input.timeoutMs ?? 30_000 } });
     return PrAssessmentSchema.parse({
       schemaVersion: "1.0", generatorVersion: SERVER_INFO.version,
       subject: { repository, pullNumber: input.pullNumber, headSha: initial.head.sha, baseSha: initial.base.sha },
       policyDigest: gate.policyDigest ?? review.policyDigest, decision, gateConclusion: gate.conclusion, reviewConclusion: review.conclusion,
       blockers, warnings: [...gate.warnings, ...gate.errors, ...review.errors, ...(selfDependency?.state === "other_requirements_satisfied" ? [selfDependency.reason] : []), ...(changed ? ["Target changed during collection; no previous verification can be reused."] : [])].slice(0, 100).map(safe),
-      scope: ["GitHub merge evidence", "repository policy", "bounded rule-based PR review", "human review preparation"],
+      scope: ["GitHub merge evidence", "repository policy", "bounded rule-based PR review", "human review preparation", "Not proof of business acceptance, deployment health or complete security."],
       ...(excludedCurrentCheckId ? { excludedCurrentCheckId } : {}), packet,
       ...(selfDependency ? { selfDependency } : {}),
       metrics: { githubRequests: session.usedRequests() + finalSession.usedRequests(), durationMs: Math.round(performance.now() - started), degraded: Boolean(incomplete), timedOut: false, cancelled: false },

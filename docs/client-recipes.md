@@ -1,6 +1,6 @@
 # Client recipes for PR evidence review
 
-These are thin client configurations for the **1.11.0 source candidate**, checked against official documentation on **2026-10-15**. They do not establish that this version is published, that a client was exercised end to end, or that any client has certified the server. No external users were contacted.
+These are thin client configurations for **1.11.0**, checked against official documentation on **2026-10-15**. Publication was separately [verified](releases/v1.11.0.md#published-distribution-record) on 2026-12-06. The recipes do not establish that a client was exercised end to end or certified the server; the documentation sources have not been revalidated in this maintenance pass. No external users were contacted.
 
 ## Shared setup and boundary
 
@@ -130,7 +130,7 @@ Start the configured server from VS Code and inspect the discovered tools. Retai
 
 ## Portable review skill
 
-The instruction-only [pr-evidence-review skill](../skills/pr-evidence-review/SKILL.md) uses existing tools or the CLI. It grants no permissions and has no hooks, executable downloads, or merge/approval actions. Its source folder is included in the candidate package; the project does not install it into a client's personal settings.
+The instruction-only [pr-evidence-review skill](../skills/pr-evidence-review/SKILL.md) uses existing tools or the CLI. It grants no permissions and has no hooks, executable downloads, or merge/approval actions. Its source folder is included in the 1.11.0 package; the project does not install it into a client's personal settings.
 
 For local Codex discovery, copy the skill folder into the target repository's `.agents/skills/`, keeping `pr-evidence-review/SKILL.md`. [Official OpenAI skill locations](https://developers.openai.com/codex/skills). Claude Code documents project `.claude/skills/<name>/SKILL.md`; copy the same folder there if that is the chosen host. [Official Claude Code skill locations](https://code.claude.com/docs/en/skills). Do not overwrite an existing skill. For other clients, explicitly attach/read the file as task instructions unless their current documentation establishes native skill discovery; this recipe does not assume it.
 
@@ -148,6 +148,6 @@ Run offline `agentic-sdlc doctor --repo acme/widget` first, then opt into `--onl
 |---|---|
 | Client documentation | The four recipes were checked against the linked official sources on 2026-10-15. |
 | Local client help | Codex MCP command syntax was inspected; no account or client settings were changed. |
-| Actual client sessions | Not executed for this candidate by this documentation task; record client/version, server/version, transport, commands, and sanitized results when performed. |
+| Actual client sessions | Not executed by the recipe or maintenance documentation tasks; record client/version, server/version, transport, commands, and sanitized results when performed. |
 | SDK/Inspector/package smoke | Separate repository tests and packaging checks; their results must be reported separately and do not certify these four clients. |
 | User pilot | Planned only in [user-pilot.md](user-pilot.md); no users, repositories, or outcomes are enrolled by these recipes. |

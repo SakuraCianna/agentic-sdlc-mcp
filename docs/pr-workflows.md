@@ -14,7 +14,7 @@ node dist/cli.js assess-pr --repo owner/repository --pr 12 --json --output asses
 
 Inject `GITHUB_TOKEN` through the process or client's secret configuration. The CLI does not read home configuration or `.env`. Its effective `readOnly` value is always `true`; diagnostic `mcpReadOnlyConfigured` only reports whether the separate MCP live-write guard is configured. Offline diagnostics work without a token and return exit 2 when configuration is missing. The diagnostic version identifies the installed CLI; restart a long-running MCP connection and inspect discovery to verify that server's actual version.
 
-After an exact version is publicly available, both binaries are included in the npm package. Until then use the reviewed checkout or a locally prepared tarball.
+Both binaries are available in the published `agentic-sdlc-mcp@1.11.0` npm package; see the [distribution record](releases/v1.11.0.md#published-distribution-record). Unreleased maintenance changes require a reviewed checkout or locally prepared tarball and are not installed by pinning that published version.
 
 ## Decisions and exit codes
 
@@ -36,7 +36,7 @@ Successful reports identify complete 40- or 64-character hexadecimal PR head/bas
 
 The reusable workflow at [.github/workflows/pr-evidence.yml](../.github/workflows/pr-evidence.yml) is repository source, not an npm-bundled workflow, and only runs when called. It installs an exact published package without lifecycle scripts, uses read-only permissions and never checks out or executes PR code.
 
-This template requires the referenced workflow and npm version to exist publicly. Replace the explicit SHA placeholder below with the reviewed full commit containing that workflow before adopting it; the candidate does not establish that the example npm version is published:
+This template pins the workflow to the published 1.11.0 release commit and installs the matching exact npm version. Both are covered by the [distribution record](releases/v1.11.0.md#published-distribution-record). Review the pinned workflow before adopting it; it uses the released package rather than any unreleased maintenance fixes:
 
 ```yaml
 name: PR evidence
@@ -49,7 +49,7 @@ permissions:
   actions: read
 jobs:
   evidence:
-    uses: SakuraCianna/agentic-sdlc-mcp/.github/workflows/pr-evidence.yml@REPLACE_WITH_REVIEWED_FULL_COMMIT_SHA
+    uses: SakuraCianna/agentic-sdlc-mcp/.github/workflows/pr-evidence.yml@ba87d5f6f32a125537c0f4e20ed3ce50da0bb2e8
     with:
       pull_number: ${{ github.event.pull_request.number }}
       package_version: "1.11.0"
@@ -129,7 +129,7 @@ On Windows PowerShell, use `npm.cmd` for npm scripts with forwarded arguments to
 
 This first builds the reviewed checkout, then packs with npm lifecycle scripts disabled, inspects the actual tarball without extracting it, creates a CycloneDX SBOM from the lockfile with development dependencies omitted, and writes a SHA-256 manifest under `artifacts/release/candidate-review-1`. The SBOM describes that lockfile inventory, not an independently observed deployment. The manifest binds actual source files, package files, version metadata and Git HEAD, and explicitly records a dirty tree. Existing output directories are refused.
 
-Preparation does not publish or sign anything. A dirty-tree candidate is useful for review; its HEAD alone does not identify its package. Final publication continues through the repository's Release-triggered npm/Registry OIDC workflows and exact-version checks. Signed artifact attestations and publication of prepared SBOM/manifest are separate from the local preparation capability.
+Preparation does not publish or sign anything. A dirty-tree candidate is useful for review; its HEAD alone does not identify its package. Final publication continues through the repository's Release-triggered npm/Registry OIDC workflows and exact-version checks. The 1.11.0 Release already includes SBOM, release manifest and checksum attachments. Automated attachment publication and independent signed artifact attestations remain separate from the local preparation capability; npm provenance metadata does not itself prove these attachments were signed.
 
 ## Validate a client and a user workflow
 
