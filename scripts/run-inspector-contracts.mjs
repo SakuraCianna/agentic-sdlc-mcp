@@ -40,7 +40,9 @@ const AUTH_CHALLENGE_FIXTURE_PATH = path.join(
 );
 const INVOCATION_TIMEOUT_MS = 20_000;
 const INVOCATION_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
-const HTTP_SERVER_START_TIMEOUT_MS = 5_000;
+// Startup includes a fresh Node process loading the complete production module
+// graph; parallel coverage workers can delay that work before it binds a port.
+const HTTP_SERVER_START_TIMEOUT_MS = 15_000;
 const HTTP_SERVER_CLOSE_TIMEOUT_MS = 5_000;
 const HTTP_SERVER_OUTPUT_LIMIT_BYTES = 1024 * 1024;
 const WINDOWS_INSPECTOR_ABORT_EXIT_CODE = 0xc0000409;

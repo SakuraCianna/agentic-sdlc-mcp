@@ -332,7 +332,7 @@ describe("Inspector loopback HTTP contract runner", () => {
       await server?.close();
       await fs.rm(fixtureRoot, { recursive: true, force: true, maxRetries: 5 });
     }
-  });
+  }, 30_000);
 
 
   it("starts and closes the production HTTP adapter on a random loopback port", async () => {
@@ -350,8 +350,9 @@ describe("Inspector loopback HTTP contract runner", () => {
     const originalExecArgv = [...process.execArgv];
     process.execArgv.push("--input-type=module");
 
+    let server;
     try {
-      const server = await startInspectorHttpServer({
+      server = await startInspectorHttpServer({
         projectRoot: path.resolve("."),
         environment,
       });
@@ -373,7 +374,8 @@ describe("Inspector loopback HTTP contract runner", () => {
       })).rejects.toThrow();
     } finally {
       process.execArgv.splice(0, process.execArgv.length, ...originalExecArgv);
+      await server?.close();
       await fs.rm(fixtureRoot, { recursive: true, force: true, maxRetries: 5 });
     }
-  }, 15_000);
+  }, 30_000);
 });
