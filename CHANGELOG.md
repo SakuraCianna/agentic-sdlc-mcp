@@ -15,6 +15,7 @@ All notable changes to this project are documented here. Release history is also
 
 ### Fixed
 
+- Compare semantically identical primitive JSON Schema unions consistently across Zod output formats, while retaining failure checks for constrained and unknown compositions.
 - Keep the PR assessment's general scope disclaimer separate from evidence limitations, avoiding false `incomplete_packet` invalidations for unchanged complete snapshots while retaining revalidation for actual evidence gaps. Previously saved snapshots are not rewritten.
 - Allow bounded Inspector fixture cold startup under parallel test load, retain hard failure/cleanup deadlines, and ensure real HTTP fixture tests close child processes when assertions fail.
 - Reconcile roadmap, delivery plan and adoption docs with the published 1.11.0 Release/npm/Registry evidence; preserve unverified client and user-pilot status and distinguish existing Release attachments from future publication automation.
