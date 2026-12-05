@@ -2,7 +2,7 @@
 
 ## 当前交付校准（2026-12-06）
 
-**1.11.0 已于 2026-10-15 发布，当前进入维护收尾，暂停新增功能。** 13 个 MCP 工具、独立 `agentic-sdlc` CLI、PR assessment、证据连续性、保守验收追溯和安全恢复均已交付；原 v1.10 未单独公开分发的契约与 evaluation 改进也已纳入。维护范围限于缺陷修复、测试稳定性和文档状态校准。组织治理、签名证据和远程部署等方向保留为条件触发备忘，不作为收尾待办。
+**1.11.0 已于 2026-10-15 发布，维护收尾后下一版拟发布现代协议专用的 2.0.0。** 13 个 MCP 工具、独立 `agentic-sdlc` CLI、PR assessment、证据连续性、保守验收追溯和安全恢复均已交付；原 v1.10 未单独公开分发的契约与 evaluation 改进也已纳入。[2.0.0 设计](superpowers/specs/2026-12-06-modern-mcp-only.md)聚焦只支持 MCP `2026-07-28`，移除旧协议实现并迁移验证链；目前待设计确认，尚未修改运行时或发布。组织治理、签名证据和远程部署保留为独立条件触发备忘。
 
 已重新核验发布 tag、npm `gitHead` 和发布流水线均指向 `ba87d5f6f32a125537c0f4e20ed3ce50da0bb2e8`，Registry 返回精确的 1.11.0 身份；详见[分发证据](releases/v1.11.0.md#published-distribution-record)。该发布记录不证明后续维护工作树已发布或通过远端 CI。
 
@@ -1194,7 +1194,7 @@ v1.7 的 policy consumer 固定为以上 6 个工具。`prepare_work_item` 在 v
 - 仓库与调用方文本在共享 Markdown 边界执行有界转义；任何检测到的 prompt-injection 信号都从 agent-facing Markdown 隔离，原始 structured evidence 保留为不可信数据，所有工具在 `_meta` 与 `structuredContent.trustBoundary` 同时声明信任边界。
 - packet 公开并强制 GitHub request、源文本、文件/单源项目、Markdown、evidence item 与单源 timeout 预算；handoff 额外使用覆盖仓库、Issue、PR、policy 与深度 evidence 的 30 秒总预算。timeout 触发 AbortSignal，security alerts 使用 max+1 截断探测和 50 条 Markdown 展示上限，省略与截断均显式返回；Issue/PR 文本或 changed-file 列表不完整时，prompt-injection evidence 必须 fail closed 为 `unverified`/`partial`。
 
-本版本先实现只读、即时聚合的 evidence packet，不引入数据库或后台任务。证据持久化、签名与组织级策略留到 v2.0。
+本版本先实现只读、即时聚合的 evidence packet，不引入数据库或后台任务。证据持久化、签名与组织级策略留到后续独立版本。
 
 #### 0. 统一 Evidence Model
 
@@ -1674,9 +1674,13 @@ interface ToolDependencies {
 - 如确有运维需求，再设计低基数 metrics、correlation、redaction、retention 和本地有界 buffer；远程 telemetry 必须显式 opt-in，后端失败不改变工具结论。
 - 不把 token、私有源码、Issue/PR 正文或私有路径写入日志、label、共享 artifact 或试点汇总；不以 coverage 百分比替代正确性与用户收益。
 
-### v2.0: 组织级治理、签名证据与可演进契约
+### v2.0: 仅支持现代 MCP 协议（待设计确认）
 
-进入 v2.0 的条件不是“v1.11 做完了”，而是至少出现一个确实需要 breaking change 的产品需求，例如：公共 schema 无法 additive 演进、引入持久化 evidence identity、组织级策略继承需要新的授权模型，或签名/验证协议需要稳定 canonical format。若没有这些条件，继续发布 v1.12、v1.13，而不是为了路线图编号强行升主版本。
+本轮主版本变更由移除 2025 协议支持触发。范围包括严格现代入口、现代请求/结果格式、测试与契约采集、Inspector/发布门禁及客户端迁移；具体顺序和验收见[发布设计](superpowers/specs/2026-12-06-modern-mcp-only.md)。业务工具、GitHub 证据与安全默认值继续复用，旧客户端回退到已发布 1.11.0。设计确认后再实施并执行完整发布核验。
+
+### 条件触发备忘：组织治理、签名证据与可演进契约
+
+以下能力不属于现代协议专用 2.0.0 的发布范围。只有出现持久化 evidence identity、组织策略继承、新授权模型或稳定签名格式等实际需求时再独立立项，不因本次主版本升级而自动加入。
 
 目标：在保持人类控制权的前提下，把单仓库即时判断升级为可跨仓库复用、可签名验证、可审计豁免的治理平台。
 
@@ -1703,14 +1707,14 @@ interface ToolDependencies {
 - 对 schema/API 生产者与消费者生成兼容性和发布顺序要求。
 - 支持 partial rollout、回滚顺序、跨仓库 blocker 与 owner routing。
 
-#### 4. v2 公共契约迁移
+#### 4. 后续公共契约迁移
 
 - 所有 breaking schema/tool rename 都提供 migration guide、deprecation window 与双版本兼容测试。
 - 优先 additive schema；确需删除/重命名时说明为什么 v1 无法安全演进。
 - Registry、npm、server metadata、tool schemas、resources 和 evidence schema 版本一致可追踪。
-- 发布 v2 前使用真实 v1 client/agent fixtures 验证迁移，不只做单元测试。
+- 公共契约变更前使用上一版真实 client/agent fixtures 验证迁移与拒绝边界，不只做单元测试。
 
-#### 5. v2.0 对抗与特殊场景
+#### 5. 组织治理的对抗与特殊场景
 
 必须覆盖：
 
@@ -1725,7 +1729,7 @@ interface ToolDependencies {
 - canonicalization 差异：字段顺序、Unicode、时间、浮点/数字、缺省值导致不同实现签名结果不一致。
 - 大规模组织：数千仓库/规则/packet 下的分页、索引、权限过滤、保留和删除请求。
 
-#### 6. v2.0 完成定义
+#### 6. 该方向完成定义
 
 - 至少两个独立实现或 verifier 能对 canonical evidence 得到相同 digest/签名验证结果。
 - 组织策略继承、冲突、waiver、撤销和 last-known-good 有端到端测试与审计记录。
@@ -1735,7 +1739,7 @@ interface ToolDependencies {
 - performance/load 测试证明在目标组织规模内满足预算，超限时 fail-closed 或明确 degraded。
 - Registry、npm、server/tool/resource/evidence schema 的版本与 provenance 可关联到同一 release commit。
 
-#### 7. v2.0 非目标
+#### 7. 该方向非目标
 
 仍然不做：
 
@@ -1773,9 +1777,10 @@ interface ToolDependencies {
 | P1 | `sdlc_evidence_packet` 与可信 handoff | 统一 verified/unverified/stale/partial 证据语义 | ✅ v1.9.0 |
 | P1 | MCP 契约与 Agent evaluation | 保留可重复的兼容、预算与故障验证，区别 replay 与 live-model | ✅ 已随 v1.11.0 发布 |
 | P0 | 用户可使用的 PR 证据交付 | CLI、assessment、continuity、验收追溯、客户端配方和安全恢复 | ✅ v1.11.0 已发布；当前仅维护收尾 |
+| P0 | 现代 MCP 专用 2.0.0 | 去除旧协议路径，同步现代测试、契约与发布验证 | 设计待确认；尚未实施或发布 |
 | P1 | 授权用户试点 | 以真实任务的失败样本与匿名收益记录决定下一步 | 方案完成；尚未执行，收尾后再决定是否启动 |
 | P2 | 供应链制品与运行可观测性 | Actions SHA/coverage、本地制品准备与 Release 附件已具备；自动发布、独立签名与 metrics 按需评估 | 已交付范围见发布记录；其余条件触发 |
-| P2 | 组织策略与签名 evidence | 只有出现真实 breaking/persistence 需求时进入主版本 | v2.0 条件触发 |
+| P2 | 组织策略与签名 evidence | 由真实组织治理或持久化需求触发，不与协议升级绑定 | 后续独立立项 |
 
 ## 成功指标
 
