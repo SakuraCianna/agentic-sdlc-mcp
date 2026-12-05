@@ -14,7 +14,7 @@ node dist/cli.js assess-pr --repo owner/repository --pr 12 --json --output asses
 
 Inject `GITHUB_TOKEN` through the process or client's secret configuration. The CLI does not read home configuration or `.env`. Its effective `readOnly` value is always `true`; diagnostic `mcpReadOnlyConfigured` only reports whether the separate MCP live-write guard is configured. Offline diagnostics work without a token and return exit 2 when configuration is missing. The diagnostic version identifies the installed CLI; restart a long-running MCP connection and inspect discovery to verify that server's actual version.
 
-Both binaries are included in the 2.0.0 candidate; see [migration and publication status](releases/v2.0.0.md). Use a reviewed checkout or prepared tarball until exact publication is verified. The MCP binary requires the modern protocol; the read-only CLI does not depend on an MCP host.
+Both binaries are included in published 2.0.0; see [migration and distribution evidence](releases/v2.0.0.md). The MCP binary requires the modern protocol; the read-only CLI does not depend on an MCP host.
 
 ## Decisions and exit codes
 
@@ -36,7 +36,7 @@ Successful reports identify complete 40- or 64-character hexadecimal PR head/bas
 
 The reusable workflow at [.github/workflows/pr-evidence.yml](../.github/workflows/pr-evidence.yml) is repository source, not an npm-bundled workflow, and only runs when called. It installs an exact published package without lifecycle scripts, uses read-only permissions and never checks out or executes PR code.
 
-After exact 2.0.0 publication is verified, use this reviewed full source commit and exact package version. The workflow uses the read-only CLI and requires no MCP host. Its immutable source pin includes the modern release's CLI fixes:
+Use this reviewed full source commit and exact published package version. The workflow uses the read-only CLI and requires no MCP host. Its immutable source pin includes the modern release's CLI fixes:
 
 ```yaml
 name: PR evidence
@@ -129,7 +129,7 @@ On Windows PowerShell, use `npm.cmd` for npm scripts with forwarded arguments to
 
 This first builds the reviewed checkout, then packs with npm lifecycle scripts disabled, inspects the actual tarball without extracting it, creates a CycloneDX SBOM from the lockfile with development dependencies omitted, and writes a SHA-256 manifest under `artifacts/release/candidate-review-1`. The SBOM describes that lockfile inventory, not an independently observed deployment. The manifest binds actual source files, package files, version metadata and Git HEAD, and explicitly records a dirty tree. Existing output directories are refused.
 
-Preparation does not publish or sign anything. A dirty-tree candidate is useful for review; its HEAD alone does not identify its package. Final publication continues through the repository's Release-triggered npm/Registry OIDC workflows and exact-version checks. The 1.11.0 Release already includes SBOM, release manifest and checksum attachments. Automated attachment publication and independent signed artifact attestations remain separate from the local preparation capability; npm provenance metadata does not itself prove these attachments were signed.
+Preparation does not publish or sign anything. A dirty-tree candidate is useful for review; its HEAD alone does not identify its package. Final publication continues through the repository's Release-triggered npm/Registry OIDC workflows and exact-version checks. The [2.0.0 Release](releases/v2.0.0.md#publication-record) includes the inspected tarball, SBOM, release manifest and checksum attachments. Automated attachment publication and independent signed artifact attestations remain separate from the local preparation capability; npm provenance metadata does not itself prove these attachments were signed.
 
 ## Validate a client and a user workflow
 

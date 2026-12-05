@@ -1,6 +1,6 @@
 # Client recipes for PR evidence review
 
-These launch configurations target the **2.0.0 modern-only server**. The client must support MCP `2026-07-28`, including per-request metadata and modern results; a correct process configuration alone cannot add protocol support to the host. Clients limited to `initialize` should pin published 1.11.0. See [migration and validation status](releases/v2.0.0.md). The four host configuration formats below were checked against their official documentation on 2026-10-15; they are not evidence of current modern-protocol support or completed client sessions.
+These launch configurations target the **published 2.0.0 modern-only server**. The client must support MCP `2026-07-28`, including per-request metadata and modern results; a correct process configuration alone cannot add protocol support to the host. Clients limited to `initialize` should pin published 1.11.0. See the [release and validation record](releases/v2.0.0.md). The four host configuration formats below were checked against their official documentation on 2026-10-15; that documentation check alone does not establish modern-protocol support. Actual Codex validation is scoped below; the other hosts remain unverified.
 
 ## Shared setup and boundary
 
@@ -58,6 +58,8 @@ For this review profile, a `.claude/settings.json` deny rule removes the Issue c
 Use only the five review tools above. An installation scope or a successful configuration write does not prove the server connected; inspect `/mcp`, then run the read-only verification below.
 
 ## Codex CLI or IDE extension
+
+On 2026-12-06, **Codex CLI 0.174.0-alpha.17** completed model-free stdio discovery and static resource reading against the local 2.0.0 build, an installed tarball and the exact public npm installation. This used its real app-server integration with isolated configuration and no real credentials. The [release record](releases/v2.0.0.md#actual-coding-client-check) describes the evidence and limits: this does not verify the IDE extension, other Codex versions, model-assisted tasks, or GitHub-backed tool execution.
 
 The local `codex mcp --help` and `codex mcp add --help` commands were inspected without modifying settings. The official documentation describes TOML server entries, `env_vars` forwarding, and `enabled_tools`. Add the following to a reviewed `~/.codex/config.toml` or project `.codex/config.toml`; inject the token into the parent environment. [Official OpenAI MCP documentation](https://developers.openai.com/codex/mcp).
 
@@ -148,6 +150,6 @@ Run offline `agentic-sdlc doctor --repo acme/widget` first, then opt into `--onl
 |---|---|
 | Client documentation | The four recipes were checked against the linked official sources on 2026-10-15. |
 | Local client help | Codex MCP command syntax was inspected; no account or client settings were changed. |
-| Actual client sessions | Not executed by the recipe or maintenance documentation tasks; record client/version, server/version, transport, commands, and sanitized results when performed. |
+| Actual client sessions | Codex CLI 0.174.0-alpha.17: local 2.0.0 build, installed tarball and exact public npm installation, modern stdio discovery and static resource reads, 2026-12-06. See the [scoped record](releases/v2.0.0.md#actual-coding-client-check); other hosts and model/tool workflows remain unverified. |
 | SDK/Inspector/package smoke | Separate repository tests and packaging checks; their results must be reported separately and do not certify these four clients. |
 | User pilot | Planned only in [user-pilot.md](user-pilot.md); no users, repositories, or outcomes are enrolled by these recipes. |

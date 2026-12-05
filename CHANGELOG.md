@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. Release history is also available on the [GitHub Releases page](https://github.com/SakuraCianna/agentic-sdlc-mcp/releases).
 
-## [2.0.0] - Candidate
+## [2.0.0] - 2026-12-06
 
 ### Changed
 
