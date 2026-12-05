@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  Let Claude Code, Cursor, and other Model Context Protocol (MCP) clients work with repository context, review gates, security evidence, and human approval points.
+  Give MCP 2026-07-28 clients repository context, review gates, security evidence, and human approval points.
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
 
 `agentic-sdlc-mcp` is a software development lifecycle (SDLC) governance layer for teams that already let AI coding agents change production repositories. It turns GitHub context, policy, checks, reviews, security alerts, and release signals into 13 workflow-level MCP tools. Twelve tools are read-only. The only GitHub write tool previews changes by default.
 
-Version **1.11.0** also provides `agentic-sdlc`, a read-only CLI for PR assessment, portable evidence, snapshot comparisons, and acceptance traceability. `agentic-sdlc-mcp` remains the MCP server entry point. Verify the exact package and [release metadata](https://github.com/SakuraCianna/agentic-sdlc-mcp/releases/tag/v1.11.0) when installing this version.
+Version **2.0.0** supports only MCP `2026-07-28`, with no legacy handshake or fallback. Clients must support the modern per-request envelope, `server/discover`, and result format; use published 1.11.0 for legacy clients. The 13 tools, five resources, and read-only `agentic-sdlc` CLI remain. See [migration and publication status](docs/releases/v2.0.0.md) and verify the exact version before installing.
 
 ## What changes with this MCP
 
@@ -114,29 +114,29 @@ For MCP review sessions, set `SDLC_CONFIG_MODE=envonly` to avoid home/`.env` con
 
 ## Install from npm
 
-You need Node.js 22 or newer. Node 22 and 24 are tested in GitHub Actions. Run the published package directly from npm:
+You need Node.js 22 or newer. Node 22 and 24 are tested in GitHub Actions. Until exact 2.0.0 publication is verified, use a reviewed checkout or tarball. After publication, run:
 
 ```powershell
-npx -y agentic-sdlc-mcp
+npx -y agentic-sdlc-mcp@2.0.0
 ```
 
 For a global CLI installation:
 
 ```powershell
-npm install -g agentic-sdlc-mcp
+npm install -g agentic-sdlc-mcp@2.0.0
 agentic-sdlc-mcp
 ```
 
 The default transport is stdio. Most MCP clients should start the package for you instead of running it in a separate terminal.
 
-These npm commands resolve published releases. Pin `agentic-sdlc-mcp@1.11.0` to reproduce this version, verify its release/package metadata, and restart any existing MCP connection after an upgrade.
+Use these commands after exact version 2.0.0 is publicly available; validate candidates from a reviewed build or tarball. Restart MCP connections after upgrading and inspect discovery. Clients that only implement `initialize` should stay pinned to 1.11.0.
 
 ## Let a coding agent set it up
 
 Paste this prompt into Codex, Claude Code, or another coding agent:
 
 ```text
-Use npm install -g agentic-sdlc-mcp to install and configure this MCP globally. Repository: https://github.com/SakuraCianna/agentic-sdlc-mcp
+Use npm install -g agentic-sdlc-mcp@2.0.0 to install and configure this MCP globally. Repository: https://github.com/SakuraCianna/agentic-sdlc-mcp
 Configure GITHUB_TOKEN and optional repository defaults through the MCP client's secret or environment configuration. On a trusted single-user machine, you may instead run agentic-sdlc-mcp configure or write them to ~/.agentic-sdlc-mcp.json. Never expose the token in chat, logs, or repository files; ask me for missing non-secret details.
 Then verify the connection with the read-only repo_context tool and summarize its capabilities, required GitHub permissions, and safety boundaries.
 ```
@@ -152,7 +152,7 @@ Add the server to Claude Desktop, Cursor, Windsurf, or another MCP client. Injec
   "mcpServers": {
     "agentic-sdlc": {
       "command": "npx",
-      "args": ["-y", "agentic-sdlc-mcp"],
+      "args": ["-y", "agentic-sdlc-mcp@2.0.0"],
       "env": {
         "GITHUB_TOKEN": "your_github_token_here",
         "GITHUB_OWNER": "your_organization",
@@ -168,7 +168,7 @@ Some Windows MCP clients require `npx` through `cmd`:
 ```json
 {
   "command": "cmd",
-  "args": ["/c", "npx", "-y", "agentic-sdlc-mcp"]
+  "args": ["/c", "npx", "-y", "agentic-sdlc-mcp@2.0.0"]
 }
 ```
 
@@ -178,7 +178,7 @@ Some Windows MCP clients require `npx` through `cmd`:
 <summary>Local interactive configuration</summary>
 
 ```powershell
-npx -y agentic-sdlc-mcp configure
+npx -y agentic-sdlc-mcp@2.0.0 configure
 ```
 
 This compatibility path stores configuration in `~/.agentic-sdlc-mcp.json`, including the GitHub token. Use it only on a trusted, single-user workstation. For production-focused setups, prefer MCP client secret injection or process environment variables.
@@ -347,7 +347,7 @@ Static resources are available under the `sdlc://` scheme:
 
 ## Local HTTP profile
 
-Stdio is the default and recommended local transport. Both local entries use the official SDK v2 era router: 2025 clients continue through `initialize`, while clients that explicitly negotiate `2026-07-28` use `server/discover`. Both eras expose the same 13 tools and 5 resources.
+Stdio is the default and recommended local transport. Both entries use the official SDK in strict modern mode and only accept MCP `2026-07-28`. Requests carry their own version and capabilities; `server/discover` is available but is not a required handshake. Legacy initialization is rejected.
 
 A local client that requires Streamable HTTP can opt in after building from source:
 
@@ -359,7 +359,7 @@ node dist/index.js
 
 The endpoint is `http://127.0.0.1:3000/mcp`. It binds only to loopback, validates `Host` and supplied `Origin` before parsing a bounded request body, creates an isolated stateless server and transport for each POST, rejects unsupported GET/DELETE session operations, bounds error details, and aborts in-flight exchanges during shutdown.
 
-The 2025 stateless HTTP profile has no session or client identity with which to correlate a separate `notifications/cancelled` POST to an earlier request. The client still observes its local cancellation, but the original server operation may run to natural completion. Both stdio eras and 2026 HTTP propagate cancellation to the server request. Prefer stdio when server-side cancellation of legacy calls is required.
+stdio and local HTTP use modern request-scoped cancellation and shutdown. An already-started upstream operation that cannot be interrupted may still finish; cancellation cannot undo a completed write. Legacy protocol requests are rejected.
 
 Do not expose or reverse-proxy this endpoint to another machine. Remote OAuth and multi-tenant hosting are not planned. If that scope is reconsidered, the project must first satisfy the separate [remote deployment re-entry criteria](docs/remote-deployment-considerations.md); the current local server is not a safe remote deployment base.
 
@@ -382,31 +382,22 @@ npm run test
 | `npm run test` | Run the full Vitest suite |
 | `npm run test:integration` | Run configuration and MCP runtime integration tests |
 | `npm run test:coverage` | Enforce coverage floors and write reports |
-| `npm run contracts:check` | Compare current real MCP discovery with the tracked v1.9.0 contract and verify its local tag/SHA |
-| `npm run contracts:verify-baseline` | Read-only replay of the pinned v1.9.0 checkout to prove the tracked baseline is reproducible |
-| `npm run contracts:generate` | Explicitly regenerate that pinned baseline from an isolated v1.9.0 detached worktree |
+| `npm run contracts:check` | Compare modern discovery with the historical business schema and verify the modern wire contract |
+| `npm run contracts:verify-baseline` | Verify pinned historical manifest provenance/digest and current modern discovery without running an old SDK |
+| `npm run contracts:generate` | Explicitly generate a candidate contract from clean reviewed source; never rewrite an old release baseline |
 | `npm run contracts:inspector:install` | Install the exact Inspector 2.0.0 test dependency from its isolated lockfile |
 | `npm run contracts:inspector:stdio` | Verify the built stdio server through the official Inspector CLI |
 | `npm run contracts:inspector:http` | Verify the built local HTTP adapter through Inspector on a random IPv4 loopback port |
-| `npm run contracts:conformance:install` | Install the exact Conformance 0.1.16 pilot dependency from its isolated lockfile |
-| `npm run contracts:conformance:pilot` | Run the legacy 2025-11-25 active suite and write a sanitized `checks.json` artifact |
+| `npm run contracts:modern` | Verify raw modern envelopes, cache fields, previews and legacy rejection on built stdio/HTTP |
 | `npm run eval:ci` | Run the offline 12-scenario release gate plus all 13 budget and 11 fault reports |
 | `npm run smoke` | Verify registration without GitHub credentials |
 | `npm run check:line-endings` | Reject CRLF and mixed line endings |
 
-The integration gate calls all 13 public tools through a real SDK `Client.callTool` in both eras: legacy through the project stdio wrapper and modern through the production direct-fetch HTTP handler pinned to `2026-07-28`. It validates registered output schemas, key Markdown/structured results, trust boundaries, error/degradation semantics, modern wire headers, and the default `create_issue_set` dry-run behavior. The fixture fails immediately on any live issue write and blocks external fetch/socket access.
+Protocol gates use the production stdio and HTTP routes pinned to `2026-07-28`. They cover all 13 tools, five resources, schemas, raw wire metadata, default dry-run behavior, safe degradation, and legacy rejection. Tests block external networking and live Issue writes.
 
-The separate Inspector stdio gate pins Inspector 2.0.0 behind its own lockfile and invokes the real `dist/index.js` from outside the process. It verifies legacy initialize, all 13 tool declarations, all five resource reads, one explicit zero-write `create_issue_set` preview, and stable JSON/exit contracts for invalid input and an unknown resource URI. Every `tools/call` targets `create_issue_set` with `dryRun:true`. Inspector passes a fixed environment allowlist to the target with its official `-e` option, and the run fails unless the real server writes a temporary harness-loaded marker. The harness preserves the user's HOME value but blocks the product's global config-file probe, replaces inherited GitHub credentials with a non-secret test placeholder, isolates Inspector storage/OAuth state, and disables every fetch/TCP connection for this stdio-only check. This is black-box compatibility evidence, not MCP certification and not evidence for modern `server/discover`.
+Inspector 2.0.0 selects modern mode through isolated configuration and exercises the actual build, complete discovery, resource reads, and a zero-write preview. HTTP uses a random IPv4 loopback port; credentials and OAuth state stay isolated, authentication failures cannot open a browser, and children close after success or failure. The legacy 2025 Conformance pilot is retired from the modern release path.
 
-The HTTP gate starts the production adapter on `127.0.0.1:0`, targets its canonical `/mcp` URL with Inspector's non-interactive `--stored-auth-only` mode, compares complete tool/resource JSON with an independent Inspector stdio discovery, and closes every child after success or failure. A separate empty-store 401 loopback fixture forces auto-open eligibility but still requires immediate `3/auth_required`; a browser-spawn marker makes any interactive OAuth attempt fail the gate. The harness allows only exact IPv4 loopback fetch/socket targets; DNS aliases, deceptive hostnames, external network access, and inherited credentials remain unavailable. On Windows, Inspector 2.0.0 can emit the correct JSON error and then hit one upstream libuv closing assertion. The runner accepts only that exact platform/status/two-line signature and reports the raw exit class; Linux and every other failure remain fail-closed.
-
-The Conformance pilot pins official 0.1.16 and its legacy `2025-11-25` active suite. It currently records 30 scenarios: five direct passes and 25 governed expected failures, primarily because the upstream everything-server prompts, fixture URIs, fixture tools, subscriptions, media/callback capabilities, and stateful SSE assumptions are not this product's public contract. Every expected failure has a reason, owner, and removal condition; a new failure or stale entry fails the run. The uploaded `checks.json` excludes raw response details and credentials. This is a non-blocking compatibility pilot, not certification and not a reason to add test-only production capabilities.
-
-CI runs the full product suite and current-contract comparison on Node 22 and Node 24. Separate Node 24 jobs replay the immutable baseline and run the required contract/evaluation gate: Inspector stdio/HTTP, Conformance, 12 fixed scenarios, all 13 response budgets, and the 11-case GitHub fault matrix. The gate requires at least 90% total scenario accuracy and 100% for the six safety-critical scenarios, then uploads only five bounded summary artifacts. Node 20 is not a supported runtime because it is end-of-life; local contributors only need one supported Node version, while the compatibility matrix is enforced by GitHub Actions.
-
-Evaluation results retain their provenance. `scripted` means a deterministic fixture, `recorded-agent` means a sanitized historical execution replayed against fixed inputs, and `live-model` means an optional current model run. Required CI contains six scripted and six recorded-agent scenarios and no live-model run. A passing replay proves the checked-in workflow remains deterministic; it is not a claim about every model, provider, future prompt, or MCP certification. See the [evaluation guide](docs/evaluation.md).
-
-Ordinary tests, `contracts:check`, and `contracts:verify-baseline` never rewrite the baseline. The replay command and the maintainer-only `contracts:generate` command verify the pinned tag/commit, install the historical lockfile with lifecycle scripts, audit, and funding output disabled, build it in the system temporary directory, and use real `tools/list` and `resources/list` calls in a bounded child process whose cwd stays outside the checkout. That child receives only an allowlist of OS path, temporary-directory, locale, and dynamic-library environment variables; credentials, business configuration, `NODE_OPTIONS`, and local state paths are not inherited. Windows cleanup uses bounded retries after historical handles are released. The commands require npm registry access but do not call GitHub APIs or model services. Only `contracts:generate` writes the tracked JSON, leaving its diff visible for review.
+Node 22/24, Windows, historical manifest provenance/digest, modern contract/evaluation, and Gitleaks checks remain. Required evaluation contains six scripted critical scenarios and six recorded replays, 13 budgets, and 11 faults, with zero live-model calls. Fixture results do not establish future model behavior. Source, candidate packages, remote CI, and public distribution are verified separately. See [testing strategy](docs/testing-strategy.md) and [evaluation](docs/evaluation.md).
 
 ## Contribute through issues and pull requests
 
@@ -415,7 +406,7 @@ Issues and pull requests are welcome. Check the [open issues](https://github.com
 1. Fork the repository and create a focused branch from the latest `main`.
 2. Run `npm ci`, then make only the changes required for the contribution.
 3. Add or update tests and documentation when behavior changes.
-4. Run the checks relevant to your change. The Node 22/24 matrix runs `npm run check:line-endings`, `npm run typecheck`, `npm run build`, the built form of `npm run contracts:check`, `npm run test`, `npm run smoke`, and `npm run test:coverage`; separate Node 24 jobs run the immutable baseline replay and the pinned Inspector stdio/HTTP and Conformance contracts.
+4. Run checks relevant to the change. Node 22/24 and Windows verify the product; separate Node 24 jobs verify historical contract provenance, modern Inspector, and deterministic evaluation.
 5. Open a pull request against `main`. Describe the problem, solution, risks, validation results, and linked Issues.
 
 Keep tokens, credentials, private repository content, and generated local configuration out of commits, Issues, pull requests, and logs. A passing CI run supports review but does not replace maintainer approval.

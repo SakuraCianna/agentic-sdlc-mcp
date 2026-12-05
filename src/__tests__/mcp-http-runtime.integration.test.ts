@@ -13,10 +13,8 @@ import {
 } from "../http-server.js";
 import { createAgenticSdlcServer } from "../server.js";
 import {
-  LEGACY_PROTOCOL_VERSION,
   MODERN_PROTOCOL_VERSION,
   connectHttpMcp,
-  type McpProtocolEra,
 } from "./fixtures/mcp-client.js";
 
 describe("real MCP HTTP request lifecycle", () => {
@@ -41,22 +39,26 @@ describe("real MCP HTTP request lifecycle", () => {
     return { baseUrl: `http://127.0.0.1:${address.port}`, address, listener };
   };
 
-  const initialize = (baseUrl: string, id: number, headers: Record<string, string> = {}) =>
+  const listTools = (baseUrl: string, id: number, headers: Record<string, string> = {}) =>
     fetch(`${baseUrl}/mcp`, {
       method: "POST",
       headers: {
         accept: "application/json, text/event-stream",
         "content-type": "application/json",
+        "mcp-method": "tools/list",
+        "mcp-protocol-version": MODERN_PROTOCOL_VERSION,
         ...headers,
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
         id,
-        method: "initialize",
+        method: "tools/list",
         params: {
-          protocolVersion: "2025-11-25",
-          capabilities: {},
-          clientInfo: { name: `http-test-${id}`, version: "1.0.0" },
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": MODERN_PROTOCOL_VERSION,
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": { name: `http-test-${id}`, version: "1.0.0" },
+          },
         },
       }),
     });
@@ -116,27 +118,23 @@ describe("real MCP HTTP request lifecycle", () => {
     const { baseUrl, address } = await startApp(app);
 
     expect(address.address).toBe("127.0.0.1");
-    const responses = await Promise.all(Array.from({ length: 5 }, (_, index) => initialize(baseUrl, index + 1)));
+    const responses = await Promise.all(Array.from({ length: 5 }, (_, index) => listTools(baseUrl, index + 1)));
     expect(responses.map((response) => response.status)).toEqual([200, 200, 200, 200, 200]);
     const payloads = await Promise.all(responses.map((response) => response.json()));
     expect(payloads).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ result: expect.objectContaining({ serverInfo: expect.any(Object) }) }),
+        expect.objectContaining({ result: expect.objectContaining({ tools: expect.any(Array), resultType: "complete" }) }),
       ])
     );
     expect(serverFactory).toHaveBeenCalledTimes(5);
   });
 
-  it.each(["legacy", "modern"] satisfies McpProtocolEra[])(
-    "negotiates %s over the real loopback HTTP adapter",
-    async (era) => {
+  it("serves the modern protocol over the real loopback HTTP adapter", async () => {
       const { baseUrl } = await startApp(createMcpHttpApp());
-      const fixture = await connectHttpMcp(new URL(`${baseUrl}/mcp`), era);
+      const fixture = await connectHttpMcp(new URL(`${baseUrl}/mcp`));
       try {
-        expect(fixture.client.getProtocolEra()).toBe(era);
-        expect(fixture.client.getNegotiatedProtocolVersion()).toBe(
-          era === "modern" ? MODERN_PROTOCOL_VERSION : LEGACY_PROTOCOL_VERSION
-        );
+        expect(fixture.client.getProtocolEra()).toBe("modern");
+        expect(fixture.client.getNegotiatedProtocolVersion()).toBe(MODERN_PROTOCOL_VERSION);
         const [tools, resources] = await Promise.all([
           fixture.client.listTools(),
           fixture.client.listResources(),
@@ -146,30 +144,43 @@ describe("real MCP HTTP request lifecycle", () => {
       } finally {
         await fixture.close();
       }
-    }
-  );
+  });
+
+  it("refuses an old handshake over real HTTP without constructing a server", async () => {
+    const factory = vi.fn(createAgenticSdlcServer);
+    const { baseUrl } = await startApp(createMcpHttpApp(factory));
+    const response = await fetch(`${baseUrl}/mcp`, {
+      method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {
+        protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "unsupported-client", version: "1.0.0" },
+      } }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: -32022, data: { supported: [MODERN_PROTOCOL_VERSION] } } });
+    expect(factory).not.toHaveBeenCalled();
+  });
 
   it("rejects untrusted Host and Origin headers while allowing non-browser and localhost clients", async () => {
     const { baseUrl } = await startApp(createMcpHttpApp());
 
     expect(await requestWithHost(baseUrl, "attacker.example")).toBe(403);
 
-    const untrustedOrigin = await initialize(baseUrl, 2, { origin: "https://attacker.example" });
+    const untrustedOrigin = await listTools(baseUrl, 2, { origin: "https://attacker.example" });
     expect(untrustedOrigin.status).toBe(403);
     expect(await untrustedOrigin.json()).toEqual(expect.objectContaining({
       error: expect.objectContaining({ message: "Forbidden origin" }),
     }));
 
-    const malformedOrigin = await initialize(baseUrl, 3, { origin: "not-a-valid-origin" });
+    const malformedOrigin = await listTools(baseUrl, 3, { origin: "not-a-valid-origin" });
     expect(malformedOrigin.status).toBe(403);
-    const nonHttpOrigin = await initialize(baseUrl, 4, { origin: "ftp://localhost" });
+    const nonHttpOrigin = await listTools(baseUrl, 4, { origin: "ftp://localhost" });
     expect(nonHttpOrigin.status).toBe(403);
 
-    const localhostOrigin = await initialize(baseUrl, 5, { origin: "http://localhost:5173" });
+    const localhostOrigin = await listTools(baseUrl, 5, { origin: "http://localhost:5173" });
     expect(localhostOrigin.status).toBe(200);
-    const ipv6LoopbackOrigin = await initialize(baseUrl, 6, { origin: "https://[::1]:8443" });
+    const ipv6LoopbackOrigin = await listTools(baseUrl, 6, { origin: "https://[::1]:8443" });
     expect(ipv6LoopbackOrigin.status).toBe(200);
-    const noOrigin = await initialize(baseUrl, 7);
+    const noOrigin = await listTools(baseUrl, 7);
     expect(noOrigin.status).toBe(200);
   });
 
@@ -192,7 +203,7 @@ describe("real MCP HTTP request lifecycle", () => {
       throw new Error("secret-internal-detail");
     });
     const { baseUrl: failingBaseUrl } = await startApp(failingApp);
-    const internalError = await initialize(failingBaseUrl, 1);
+    const internalError = await listTools(failingBaseUrl, 1);
     expect(internalError.status).toBe(500);
     const internalText = await internalError.text();
     expect(internalText).toContain("Internal server error");

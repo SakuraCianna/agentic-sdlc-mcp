@@ -67,6 +67,9 @@ describe("CI workflow action pins", () => {
     expect(steps.some((step) => step.run === "npm run contracts:check")).toBe(true);
     expect(steps.some((step) => step.run === "node scripts/check-mcp-contract.mjs")).toBe(false);
     expect(steps.some((step) => step.run === "npm run eval:ci")).toBe(true);
+    expect(steps.some((step) => step.run === "npm run contracts:modern")).toBe(true);
+    expect(source).not.toContain("contracts:conformance");
+    expect(source).not.toContain("tools/conformance");
     const upload = steps.find(
       (step) => step.uses === "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"
     );
@@ -74,7 +77,7 @@ describe("CI workflow action pins", () => {
     const artifactPaths = String(upload?.with?.path).trim().split(/\r?\n/u);
     expect(artifactPaths).toEqual([
       "artifacts/contracts/manifest-diff.json",
-      "artifacts/conformance/v0.1.16/checks.json",
+      "artifacts/contracts/modern-wire.json",
       "artifacts/evaluation/scenario-score.json",
       "artifacts/evaluation/budgets.json",
       "artifacts/evaluation/faults.json",

@@ -1,8 +1,8 @@
 # Generic AI Coding Agent Smoke Test Guide
 
-This guide shows how any MCP-capable AI coding agent can verify that `agentic-sdlc-mcp` is configured correctly. It is intentionally client-neutral: use the same validation path whether the caller is a command-line agent, IDE agent, desktop MCP client, or another MCP-compatible tool.
+This guide targets clients that implement MCP `2026-07-28`. Version 2.0.0 rejects the old `initialize` handshake; a client that only speaks the old protocol must use published 1.11.0. Use the same validation path for command-line, IDE and desktop clients after confirming their modern-protocol support. See [migration and validation status](releases/v2.0.0.md).
 
-The smoke test should take about five minutes and verifies three things:
+The smoke test verifies three things; actual setup time depends on the client and repository permissions:
 
 1. The MCP server can be loaded by the client.
 2. The server can resolve and read the target GitHub repository.
@@ -44,7 +44,7 @@ Use this as a generic shape for any MCP client that accepts JSON server configur
   "mcpServers": {
     "agentic-sdlc": {
       "command": "npx",
-      "args": ["-y", "agentic-sdlc-mcp"],
+      "args": ["-y", "agentic-sdlc-mcp@2.0.0"],
       "env": {
         "GITHUB_TOKEN": "REPLACE_WITH_GITHUB_TOKEN",
         "GITHUB_OWNER": "your-github-owner",
@@ -202,6 +202,7 @@ Expected response evidence:
 
 | Failure | Likely cause | Fix |
 |---|---|---|
+| Unsupported protocol / initialize rejected | The host only speaks a 2025-era revision. | Upgrade to a host supporting MCP 2026-07-28, or pin the server to published 1.11.0 and restart. |
 | Token missing | `GITHUB_TOKEN` is not configured in the MCP server environment. | Add `GITHUB_TOKEN` to the MCP client server config or set it in the launching shell. |
 | Repository coordinates missing | The tool call omitted `owner` and `repo`, and `GITHUB_OWNER` / `GITHUB_REPO` are not configured. | Configure defaults or pass `owner` and `repo` explicitly. |
 | Permission denied | The token cannot access the repository or required GitHub API. | Use a token approved for the target repository and organization policy. |
@@ -209,9 +210,10 @@ Expected response evidence:
 | Dry-run preview looks like a real write | The agent did not pass or report `dryRun: true` clearly. | Stop before approving any live write and rerun the preview with explicit `dryRun: true`. |
 | No README or package metadata | The target repository does not have those files, or the token cannot read them. | Treat the context as degraded and ask for explicit project instructions before planning work. |
 
-## Five-Minute Acceptance Checklist
+## Acceptance Checklist
 
 - [ ] The MCP client loads `agentic-sdlc-mcp` without startup errors.
+- [ ] Modern discovery or a valid modern request confirms protocol 2026-07-28 and the expected running server version.
 - [ ] `repo_context` returns the expected target repository or a clear configuration fix.
 - [ ] The read-only test does not call any write-style tool.
 - [ ] `create_issue_set` is called with `dryRun: true`.

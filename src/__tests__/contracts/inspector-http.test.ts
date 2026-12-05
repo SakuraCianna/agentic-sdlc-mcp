@@ -158,21 +158,23 @@ describe("Inspector loopback HTTP contract runner", () => {
   it("builds a non-interactive HTTP target for one exact loopback endpoint", () => {
     const argumentsList = createInspectorHttpArguments({
       serverUrl: "http://127.0.0.1:43123/mcp",
+      configPath: "isolated-modern.json",
       method: "tools/list",
     });
 
     expect(argumentsList).toEqual([
       "--cli",
-      "http://127.0.0.1:43123/mcp",
-      "--transport",
-      "http",
+      "--config",
+      "isolated-modern.json",
+      "--server",
+      "contract-target",
       "--stored-auth-only",
       "--method",
       "tools/list",
       "--format",
       "json",
     ]);
-    expect(argumentsList).not.toContain("--config");
+    expect(argumentsList).toContain("--config");
     expect(argumentsList).not.toContain("--catalog");
     expect(argumentsList).not.toContain("--use-stored-auth");
     expect(argumentsList).not.toContain("-e");
@@ -187,7 +189,7 @@ describe("Inspector loopback HTTP contract runner", () => {
     "http://127.0.0.1:43123/mcp?target=external",
     "http://127.0.0.1:43123/mcp#fragment",
   ])("rejects a non-canonical loopback target: %s", (serverUrl) => {
-    expect(() => createInspectorHttpArguments({ serverUrl, method: "initialize" })).toThrow(
+    expect(() => createInspectorHttpArguments({ serverUrl, configPath: "isolated-modern.json", method: "initialize" })).toThrow(
       "canonical loopback"
     );
   });

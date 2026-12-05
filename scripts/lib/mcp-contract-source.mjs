@@ -4,3 +4,5 @@ export const V1_9_0_CONTRACT_SOURCE = Object.freeze({
   releaseUrl:
     "https://github.com/SakuraCianna/agentic-sdlc-mcp/releases/tag/v1.9.0",
 });
+
+export const V1_9_0_CONTRACT_SHA256 = "19dd34ffc90b81f95eab33450c717bf00cd371ae921581e9ceb01d2cb6f23519";

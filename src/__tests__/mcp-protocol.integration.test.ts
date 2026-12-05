@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { connectInMemoryMcp } from "./fixtures/mcp-client.js";
+import { connectInMemoryMcp, MODERN_PROTOCOL_VERSION } from "./fixtures/mcp-client.js";
 import { TOOL_NAMES } from "../catalog.js";
+import { createMcpHttpHandler } from "../http-server.js";
 import { createAgenticSdlcServer } from "../server.js";
+import { SERVER_INFO } from "../version.js";
 
 describe("real MCP protocol contract", () => {
   const closeCallbacks: Array<() => Promise<void>> = [];
@@ -17,13 +19,12 @@ describe("real MCP protocol contract", () => {
     return fixture;
   }
 
-  it("initializes and discovers every tool through the SDK transport", async () => {
+  it("discovers every tool through the production modern stdio entry", async () => {
     const { client } = await connectRealClient();
 
-    expect(client.getServerVersion()).toEqual({
-      name: "agentic-sdlc-mcp",
-      version: "1.11.0",
-    });
+    expect(client.getProtocolEra()).toBe("modern");
+    expect(client.getNegotiatedProtocolVersion()).toBe(MODERN_PROTOCOL_VERSION);
+    expect(client.getServerVersion()).toEqual(SERVER_INFO);
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       "agent_handoff_packet",
@@ -134,12 +135,50 @@ describe("real MCP protocol contract", () => {
     expect(standardText).not.toContain("Every commit must reference an issue number");
   });
 
-  it("returns a protocol error for an unknown resource without destabilizing the session", async () => {
+  it("returns a protocol error for an unknown resource without destabilizing the connection", async () => {
     const { client } = await connectRealClient();
 
     await expect(
       client.readResource({ uri: "sdlc://templates/does-not-exist" })
     ).rejects.toThrow();
-    await expect(client.ping()).resolves.toEqual({});
+    await expect(client.listResources()).resolves.toMatchObject({
+      resources: expect.arrayContaining([
+        expect.objectContaining({ uri: "sdlc://templates/handoff" }),
+      ]),
+    });
+  });
+
+  it("rejects an HTTP tool name header that disagrees with the body before creating a server", async () => {
+    const factory = vi.fn(createAgenticSdlcServer);
+    const handler = createMcpHttpHandler(factory);
+    closeCallbacks.push(handler.close);
+    const response = await handler.fetch(new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+        "mcp-method": "tools/call",
+        "mcp-protocol-version": MODERN_PROTOCOL_VERSION,
+        "mcp-name": "repo_context",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "create_issue_set",
+          arguments: { issues: [{ title: "must not run", body: "no write" }], dryRun: false },
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": MODERN_PROTOCOL_VERSION,
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+        },
+      }),
+    }));
+    expect(response.status).toBe(400);
+    const rejected = await response.json();
+    expect(rejected).toMatchObject({ id: 1, error: { code: -32020 } });
+    expect(rejected).not.toHaveProperty("result");
+    expect(factory).not.toHaveBeenCalled();
   });
 });

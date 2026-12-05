@@ -145,7 +145,7 @@ describe("T10 real MCP budget measurement", () => {
       `${JSON.stringify(
         {
           schemaVersion: "1.0",
-          generatedFrom: "fixed GitHub fixture through real MCP 2.0.0 Client.callTool",
+          generatedFrom: "fixed GitHub fixture through real MCP 2026-07-28 Client.callTool",
           expectedReports: expectedCount,
           completedReports: reports.length,
           complete: true,

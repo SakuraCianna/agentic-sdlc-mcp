@@ -1,4 +1,3 @@
-import { access } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -9,77 +8,12 @@ function moduleUrl(projectRoot, ...segments) {
   return pathToFileURL(path.join(projectRoot, ...segments)).href;
 }
 
-async function packageExists(projectRoot, packageName) {
-  try {
-    await access(
-      path.join(
-        projectRoot,
-        "node_modules",
-        "@modelcontextprotocol",
-        packageName,
-        "package.json"
-      )
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function loadContractSdk(projectRoot) {
-  if (await packageExists(projectRoot, "client")) {
-    const clientModule = await import(
-      moduleUrl(
-        projectRoot,
-        "node_modules",
-        "@modelcontextprotocol",
-        "client",
-        "dist",
-        "index.mjs"
-      )
-    );
-    return {
-      Client: clientModule.Client,
-      InMemoryTransport: clientModule.InMemoryTransport,
-    };
-  }
-
-  if (await packageExists(projectRoot, "sdk")) {
-    const [clientModule, transportModule] = await Promise.all([
-      import(
-        moduleUrl(
-          projectRoot,
-          "node_modules",
-          "@modelcontextprotocol",
-          "sdk",
-          "dist",
-          "esm",
-          "client",
-          "index.js"
-        )
-      ),
-      import(
-        moduleUrl(
-          projectRoot,
-          "node_modules",
-          "@modelcontextprotocol",
-          "sdk",
-          "dist",
-          "esm",
-          "inMemory.js"
-        )
-      ),
-    ]);
-    return {
-      Client: clientModule.Client,
-      InMemoryTransport: transportModule.InMemoryTransport,
-    };
-  }
-
-  throw new Error(
-    `No supported MCP TypeScript SDK installation found under ${projectRoot}.`
-  );
+  const clientModule = await import(moduleUrl(projectRoot, "node_modules", "@modelcontextprotocol", "client", "dist", "index.mjs"));
+  return { Client: clientModule.Client, InMemoryTransport: clientModule.InMemoryTransport };
 }
+
+export const MODERN_PROTOCOL_VERSION = "2026-07-28";
 
 function assertContractTimeout(timeoutMs) {
   if (
@@ -135,24 +69,41 @@ async function listAll(client, method) {
 export async function collectRawMcpContract(projectRoot, options = {}) {
   const timeoutMs = resolveContractTimeout(options.timeoutMs);
   const normalizedRoot = path.resolve(projectRoot);
-  const [{ Client, InMemoryTransport }, { createAgenticSdlcServer }] =
+  const [{ Client, InMemoryTransport }, { createAgenticSdlcServer }, { serveMcpStdio }] =
     await Promise.all([
       loadContractSdk(normalizedRoot),
       import(moduleUrl(normalizedRoot, "dist", "server.js")),
+      import(moduleUrl(normalizedRoot, "dist", "stdio-server.js")),
     ]);
 
-  const server = createAgenticSdlcServer();
   const client = new Client({
     name: "mcp-contract-collector",
-    version: "1.0.0",
-  });
+    version: "2.0.0",
+  }, { versionNegotiation: { mode: { pin: MODERN_PROTOCOL_VERSION } } });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  let factoryCalls = 0;
+  const handle = serveMcpStdio((...args) => {
+    factoryCalls += 1;
+    return createAgenticSdlcServer(...args);
+  }, { transport: serverTransport });
 
   try {
     return await withContractTimeout(
       (async () => {
-        await server.connect(serverTransport);
+        const legacyResponse = new Promise((resolve) => { clientTransport.onmessage = resolve; });
+        await clientTransport.start();
+        await clientTransport.send({ jsonrpc: "2.0", id: "legacy-contract-probe", method: "initialize", params: {
+          protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "rejected-contract-probe", version: "1" },
+        } });
+        const rejected = await legacyResponse;
+        if (rejected?.error?.code !== -32022 || factoryCalls !== 0) {
+          throw new Error("Production contract entry did not reject legacy before creating a server.");
+        }
         await client.connect(clientTransport);
+        const discovery = client.getDiscoverResult();
+        if (client.getProtocolEra() !== "modern" || discovery?.supportedVersions?.length !== 1 || discovery.supportedVersions[0] !== MODERN_PROTOCOL_VERSION) {
+          throw new Error("MCP contract discovery did not establish the modern-only wire revision.");
+        }
         const [tools, resources] = await Promise.all([
           listAll(client, "listTools"),
           listAll(client, "listResources"),
@@ -160,11 +111,12 @@ export async function collectRawMcpContract(projectRoot, options = {}) {
         const serverVersion = client.getServerVersion();
         if (!serverVersion) {
           throw new Error(
-            "MCP server did not expose version information after initialize."
+            "MCP server did not expose version information through server/discover."
           );
         }
 
         return {
+          wire: { supportedVersions: [...discovery.supportedVersions], legacy: "reject" },
           server: {
             name: serverVersion.name,
             version: serverVersion.version,
@@ -203,7 +155,7 @@ export async function collectRawMcpContract(projectRoot, options = {}) {
     await withContractTimeout(
       Promise.allSettled([
         Promise.resolve().then(() => client.close()),
-        Promise.resolve().then(() => server.close()),
+        Promise.resolve().then(() => handle.close()),
       ]),
       Math.min(timeoutMs, 1_000),
       "MCP contract cleanup"

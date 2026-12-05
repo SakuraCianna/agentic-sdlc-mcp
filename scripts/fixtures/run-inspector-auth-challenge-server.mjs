@@ -42,6 +42,25 @@ async function closeFixture() {
 async function main() {
   const markerPath = requireContainedMarkerPath();
   listener = http.createServer((request, response) => {
+    // Discovery is public in this synthetic fixture; the following operation
+    // challenges the modern connection without relying on legacy negotiation.
+    if (request.method === "POST" && request.headers["mcp-method"] === "server/discover") {
+      let body = "";
+      request.on("data", (chunk) => {
+        body += String(chunk);
+        if (Buffer.byteLength(body) > 100 * 1024) request.destroy();
+      });
+      request.on("end", () => {
+        let id;
+        try { id = JSON.parse(body).id; } catch { response.writeHead(400); response.end(); return; }
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ jsonrpc: "2.0", id, result: {
+          resultType: "complete", ttlMs: 0, cacheScope: "private", supportedVersions: ["2026-07-28"], capabilities: { tools: {} },
+          _meta: { "io.modelcontextprotocol/serverInfo": { name: "auth-challenge-fixture", version: "1.0.0" } },
+        } }));
+      });
+      return;
+    }
     request.resume();
     fsSync.appendFileSync(markerPath, "auth-required\n", "utf8");
     response.writeHead(401, {

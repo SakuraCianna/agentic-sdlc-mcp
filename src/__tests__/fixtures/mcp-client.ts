@@ -15,8 +15,6 @@ import { serveMcpStdio } from "../../stdio-server.js";
 export const LEGACY_PROTOCOL_VERSION = "2025-11-25";
 export const MODERN_PROTOCOL_VERSION = "2026-07-28";
 
-export type McpProtocolEra = "legacy" | "modern";
-
 export interface ConnectedMcpFixture {
   client: Client;
   server: McpServer;
@@ -32,6 +30,7 @@ export interface HttpWireObservation {
   requestMethod: string | null;
   protocolVersionHeader: string | null;
   mcpMethodHeader: string | null;
+  mcpNameHeader: string | null;
   requestBody: unknown;
   responseStatus: number;
   responseBody: unknown;
@@ -41,15 +40,12 @@ export interface ConnectedDirectFetchFixture extends ConnectedMcpEntryFixture {
   observations: HttpWireObservation[];
 }
 
-export function createEraClient(
-  era: McpProtocolEra,
+export function createModernClient(
   pinnedVersion: string = MODERN_PROTOCOL_VERSION
 ): Client {
   return new Client(
-    { name: `integration-test-${era}-client`, version: "1.0.0" },
-    era === "modern"
-      ? { versionNegotiation: { mode: { pin: pinnedVersion } } }
-      : undefined
+    { name: "integration-test-modern-client", version: "1.0.0" },
+    { versionNegotiation: { mode: { pin: pinnedVersion } } }
   );
 }
 
@@ -70,33 +66,37 @@ async function readJsonBody(message: Request | Response): Promise<unknown> {
   }
 }
 
-/** Connect a real SDK client and server without sockets or external I/O. */
+/** Exercise the production modern stdio entry without sockets or external I/O. */
 export async function connectInMemoryMcp(
   createServer: () => McpServer
 ): Promise<ConnectedMcpFixture> {
   const server = createServer();
-  const client = new Client({ name: "integration-test-client", version: "1.0.0" });
+  const client = createModernClient();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const handle = serveMcpStdio(() => server, { transport: serverTransport });
 
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+  try {
+    await client.connect(clientTransport);
+  } catch (error) {
+    await Promise.allSettled([client.close(), handle.close()]);
+    throw error;
+  }
 
   return {
     client,
     server,
     async close() {
-      await Promise.allSettled([client.close(), server.close()]);
+      await Promise.allSettled([client.close(), handle.close()]);
     },
   };
 }
 
-/** Exercise the SDK's stdio era router over a real linked transport pair. */
+/** Connect a pinned modern client through the production stdio entry. */
 export async function connectStdioMcp(
   createServer: McpServerFactory,
-  era: McpProtocolEra,
   pinnedVersion?: string
 ): Promise<ConnectedMcpEntryFixture> {
-  const client = createEraClient(era, pinnedVersion);
+  const client = createModernClient(pinnedVersion);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const handle = serveMcpStdio(createServer, { transport: serverTransport });
 
@@ -118,11 +118,10 @@ export async function connectStdioMcp(
 /** Connect through a real Streamable HTTP client transport. */
 export async function connectHttpMcp(
   url: URL,
-  era: McpProtocolEra,
   fetch?: FetchLike,
   pinnedVersion?: string
 ): Promise<ConnectedMcpEntryFixture> {
-  const client = createEraClient(era, pinnedVersion);
+  const client = createModernClient(pinnedVersion);
   const transport = new StreamableHTTPClientTransport(
     url,
     fetch ? { fetch } : undefined
@@ -146,7 +145,6 @@ export async function connectHttpMcp(
 /** Route an HTTP client through the production web-standard handler without sockets. */
 export async function connectDirectFetchMcp(
   handler: McpHttpHandler,
-  era: McpProtocolEra,
   pinnedVersion?: string
 ): Promise<ConnectedDirectFetchFixture> {
   const observations: HttpWireObservation[] = [];
@@ -158,6 +156,7 @@ export async function connectDirectFetchMcp(
       requestMethod: jsonRpcMethod(requestBody),
       protocolVersionHeader: request.headers.get("mcp-protocol-version"),
       mcpMethodHeader: request.headers.get("mcp-method"),
+      mcpNameHeader: request.headers.get("mcp-name"),
       requestBody,
       responseStatus: response.status,
       responseBody: await readJsonBody(response),
@@ -168,7 +167,6 @@ export async function connectDirectFetchMcp(
   try {
     connection = await connectHttpMcp(
       new URL("http://localhost/mcp"),
-      era,
       directFetch,
       pinnedVersion
     );

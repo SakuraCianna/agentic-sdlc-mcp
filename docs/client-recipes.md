@@ -1,6 +1,6 @@
 # Client recipes for PR evidence review
 
-These are thin client configurations for **1.11.0**, checked against official documentation on **2026-10-15**. Publication was separately [verified](releases/v1.11.0.md#published-distribution-record) on 2026-12-06. The recipes do not establish that a client was exercised end to end or certified the server; the documentation sources have not been revalidated in this maintenance pass. No external users were contacted.
+These launch configurations target the **2.0.0 modern-only server**. The client must support MCP `2026-07-28`, including per-request metadata and modern results; a correct process configuration alone cannot add protocol support to the host. Clients limited to `initialize` should pin published 1.11.0. See [migration and validation status](releases/v2.0.0.md). The four host configuration formats below were checked against their official documentation on 2026-10-15; they are not evidence of current modern-protocol support or completed client sessions.
 
 ## Shared setup and boundary
 
@@ -130,7 +130,7 @@ Start the configured server from VS Code and inspect the discovered tools. Retai
 
 ## Portable review skill
 
-The instruction-only [pr-evidence-review skill](../skills/pr-evidence-review/SKILL.md) uses existing tools or the CLI. It grants no permissions and has no hooks, executable downloads, or merge/approval actions. Its source folder is included in the 1.11.0 package; the project does not install it into a client's personal settings.
+The instruction-only [pr-evidence-review skill](../skills/pr-evidence-review/SKILL.md) uses existing tools or the CLI. It grants no permissions and has no hooks, executable downloads, or merge/approval actions. Its source folder is included in the package; the project does not install it into a client's personal settings.
 
 For local Codex discovery, copy the skill folder into the target repository's `.agents/skills/`, keeping `pr-evidence-review/SKILL.md`. [Official OpenAI skill locations](https://developers.openai.com/codex/skills). Claude Code documents project `.claude/skills/<name>/SKILL.md`; copy the same folder there if that is the chosen host. [Official Claude Code skill locations](https://code.claude.com/docs/en/skills). Do not overwrite an existing skill. For other clients, explicitly attach/read the file as task instructions unless their current documentation establishes native skill discovery; this recipe does not assume it.
 

@@ -6,7 +6,7 @@
 
 1. **纯逻辑单元测试**：覆盖分类、策略匹配、排序、截断、状态归一化和 fail-closed 决策。优先表驱动测试，边界至少包含 `0 / 1 / limit / limit + 1`。
 2. **工具处理器测试**：向导出的 handler 注入 `RepoRef` 和 mock Octokit，验证 GitHub 请求参数、结构化输出、Markdown、安全降级及 dry-run 不写入。
-3. **协议集成测试**：使用 `createAgenticSdlcServer()`、真实 MCP SDK v2 `Client` 与同包 `InMemoryTransport`，覆盖 legacy initialize、工具/资源发现、schema 默认值、协议错误以及代表性的端到端工具调用。
+3. **协议集成测试**：真实 SDK client 显式固定 `2026-07-28`，通过生产 stdio/HTTP 入口验证发现、工具/资源、schema 默认值、现代 wire 与错误；旧握手只作为拒绝负例。
 4. **进程与配置生命周期测试**：在隔离临时目录中验证环境变量、配置文件、交互输入和退出码；不得读取开发者真实 home 配置。
 5. **外部环境验证**：真实 GitHub、npm 或 MCP Registry 仅用于显式 smoke/release 验证，不进入默认测试套件。测试必须绑定固定仓库、ref/SHA、权限前提和清理方案，外部波动不得伪装成产品结论。
 
@@ -29,43 +29,33 @@
 
 ## 动态运行感知的边界
 
-`src/__tests__/fixtures/mcp-client.ts` 是协议测试的共享入口。它连接生产 server factory、项目的 stdio wrapper 和 SDK 内存 transport，不监听端口、不访问网络，但会执行真实 MCP 初始化/发现、schema 校验、注册路由和序列化流程。工具运行测试只 mock GitHub 客户端边界，因此能捕获“单元 handler 正确但注册/schema/协议默认值错误”的问题。HTTP 生命周期测试另行绑定 `127.0.0.1` 随机端口，验证并发请求隔离与清理、Host/Origin 拒绝、GET/DELETE `405`、畸形/过大/内部错误的有界响应、端口解析和幂等关闭；测试 setup 允许 loopback/本地 IPC，但在连接前拒绝所有外部 fetch 和 socket。
+`src/__tests__/fixtures/mcp-client.ts` 是协议测试的共享入口。它连接生产 server factory、严格 stdio wrapper 和 SDK 内存 transport，显式 pin 现代协议，不监听端口、不访问网络，并执行真实 discovery、schema 校验、注册路由和序列化。工具运行测试只 mock GitHub 边界。HTTP 生命周期测试另行绑定 `127.0.0.1` 随机端口，验证并发隔离、Host/Origin、GET/DELETE `405`、畸形/过大输入、端口解析和关闭；setup 在连接前拒绝所有外部 fetch 和 socket。
 
 涉及远程 HTTP、OAuth、多租户 request context 或取消/超时的能力落地后，应增加真实 HTTP transport 的本地端到端套件；在此之前，不得用内存 transport 测试声称已经验证网络层安全。
 
-## v1.10 契约与 Evaluation 分层
+## 现代协议与发布验证
 
-v1.10 在现有单元、handler、真实 SDK client 和 loopback HTTP 测试之上增加三类证据，三者不能互相冒充：
+2.0.0 的活跃路径只接受 MCP `2026-07-28`。公共测试入口显式 pin 现代客户端并经过生产 stdio/HTTP 路由；`initialize` 仅作为拒绝负例出现，不能用默认旧握手或直接连接 server 的测试证明现代入口可用。实现历史与当年数据见[归档](superpowers/plans/2026-07-29-v1.10.0-contract-evaluation.md)。
 
-1. **SDK/era parity**：先把 v1 单包迁移到稳定 SDK v2，但保持 2025 legacy wire；parity 通过后再为本地 stdio/loopback 显式启用 2025 fallback 与 `2026-07-28` modern era。package migration 与 wire opt-in 分 PR，modern 测试必须显式 pin 版本，不能从依赖版本推断。
-2. **Inspector/Conformance 黑盒**：使用精确固定的 Inspector 2，从进程外通过 stdio/loopback HTTP 验证发布构建产物，只消费机器可读 JSON 与稳定 exit class；Conformance 0.1.16 先作为 legacy 非阻塞 pilot。二者都不能被描述成官方认证，也不能替代显式 modern client 的 required 测试。
-3. **Agent evaluation**：required CI 使用固定 GitHub fixture 的真实 MCP tool call 和 recorded trace scorer；可选 live model-in-loop 必须记录 provider、model、版本、时间和场景 digest。recorded trace 只能证明 scorer/fixture/协议路径可重复，不能证明未来任意模型仍会做同样选择。
+验证分三层：
 
-T3 已让生产 stdio 和 loopback HTTP 显式支持 2025/2026 双 era：legacy client 走 `initialize`，modern client 必须 pin `2026-07-28` 并走 `server/discover`。direct-fetch、真实 loopback 和构建后的 stdio 子进程均验证 13 tools/5 resources parity；modern `resultType`、`ttlMs`、`cacheScope` 与 per-request metadata 只由 SDK wire layer 产生。版本不匹配、header/body 跨时代冲突、未知方法、factory 异常和取消均有负向覆盖。2025 stateless HTTP 因没有 session/client identity，无法安全地把独立取消 POST 关联到原请求；两个时代均显式证明异步 factory 期间的预取消/handler shutdown 499（即使 factory 不释放也会立即结算），以及迟到 server 会被关闭；modern 还覆盖 factory resolve 与 close 相邻微任务的 handoff，关闭获胜后不允许再进入原始 `connect`。这些边界不能被误述为客户端取消必然停止任何不可中止的上游工作。stdio 子进程启动真实 `dist/index.js`，使用独立临时 home/storage、空 dotenv、credential/`NODE_OPTIONS` canary 和非 loopback fetch/socket guard，不依赖真实 home、凭据或外部网络；watch 模式排除这一项必须依赖构建产物的测试。
+1. **SDK 与真实 wire**：内存 transport、direct-fetch、真实 loopback 和构建后 stdio 进程验证现代发现、13 工具/5 资源、注册 schema 与逐请求 metadata。原始响应须包含 `resultType`，规范列出的可缓存结果须包含 `ttlMs`/`cacheScope`，不能只检查 SDK 可能补默认值的对象。客户端可直接发送带标准 envelope 的工具请求；`server/discover` 可选，但它也使用标准 metadata。省略可选 `clientInfo` 仍合法，自报身份不用于授权。
+2. **Inspector 黑盒**：隔离固定版本 Inspector 使用现代配置，以真实构建产物验证 stdio/HTTP discovery、资源读取、默认零写预览、错误类别和完整 tools/resources parity。清除真实凭据、隔离 storage/OAuth state、禁止外网和交互认证；只允许精确 loopback。版本/协议、输出大小、网络与子进程清理都必须有断言，错误原文不得直接进入日志或共享制品。Inspector 结果不等于所有编码客户端兼容或官方认证。
+3. **确定性 Evaluation**：required CI 继续运行 6 个 recorded replay、6 个 scripted critical、13 工具预算和 11 项 GitHub 故障矩阵，全部经现代 MCP 调用。live-model 为 0；固定 replay/scorer 成绩不作为未来模型表现或用户收益证明。
 
-T4 的 `mcp-tool-contract.integration.test.ts` 使用同一张 13 工具 case 表分别驱动 legacy stdio wrapper 与 modern production direct-fetch。每个成功结果都必须通过 SDK 注册层的 Standard Schema output validation，并同时保留关键 Markdown、structuredContent required signal、统一 trust metadata/boundary；modern 调用还逐次验证 `2026-07-28` 与 `tools/call` headers。schema-invalid 或顶层 GitHub 403 必须是没有 structuredContent 的 MCP error；工具明确支持的部分失败则保留为有界 structured degradation。GitHub fixture 的 `issues.create` 是 fail-fast live-write 哨兵，测试故意依赖 `create_issue_set` 的默认 `dryRun:true`，并同时阻断全局 fetch 与 socket。进程外构建产物的 discovery/lifecycle 由 T3 证明，Inspector 的进程外实际 tool call 由 T5 证明，不能把本进程 direct-fetch 结果外推成 Inspector 证据。
+旧 Conformance 0.1.16 只验证 2025 协议，退出现代发布门禁；其 25 项 expected failures 不迁成现代通过证据。替代的现代正向/拒绝矩阵必须先覆盖真实进程、HTTP 和关键安全边界，再删除旧工具链。
 
-T5 的 `run-inspector-contracts.mjs` 使用隔离 lockfile 中精确固定的 Inspector 2.0.0，以显式 ad-hoc stdio target 调用正式 `dist/index.js`。它只消费 `--format json` stdout 与 JSON error envelope，验证 server version、legacy `2025-11-25` initialize、13 tools、5 resources 的逐项 read、显式 `dryRun:true` 且 created 为 0 的 `create_issue_set`，以及 invalid schema/unknown resource URI 的稳定机器退出与错误码。所有 `tools/call` 都只指向 `create_issue_set` 且显式保持 dry-run。runner 通过 Inspector 官方 `-e` 向目标传固定环境 allowlist，并要求真正的 `dist/index.js` 子进程写入临时 harness marker，避免只保护 Inspector 父进程的假阳性。它不改写 HOME，但通过未发布的 Node `--import` 护栏屏蔽全局产品配置路径，清除真实 GitHub 凭据、隔离 Inspector storage/OAuth/client state，并为纯 stdio 验证禁用全部 fetch/TCP（本地 IPC path 除外）；placeholder 与继承 canary 不得进入 stdout、stderr 或制品。该门禁证明 Inspector legacy CLI 与当前构建产物兼容，不是官方认证，也不替代 T3/T4 对 modern `server/discover` 的显式 SDK 证据。
+`contracts/mcp/v1.9.0.json` 保持原内容和不可变来源，作为历史业务 schema 比较资料。当前 discovery 走现代生产入口；发布链不安装旧 SDK、不创建历史 worktree 重放旧协议。历史来源/digest、业务 schema 差异、现代 wire revision 和旧版拒绝策略分别验证；“schema 兼容”不表示 wire 兼容。新候选 manifest 只能显式从干净、已审阅源码生成并绑定版本与 source commit，不能回写旧发布记录。
 
-T6 复用同一 runner，在 `127.0.0.1:0` 启动生产 HTTP adapter，并让 Inspector 以 canonical `/mcp` target、`--transport http`、`--stored-auth-only` 非交互执行同一 discovery/read/dry-run 契约及 invalid schema、unknown tool、closed-listener 错误路径。HTTP discovery 会与独立 stdio Inspector 的完整 tools/resources JSON 比较，覆盖 schema、annotations 与 metadata，而不只比较名称/URI。隔离 401 loopback fixture 使用空 OAuth store，并故意把 auto-open 设为 true；门禁要求 Inspector 立即返回 `3/auth_required`，且预加载的 browser-spawn marker 不得出现，证明 `--stored-auth-only` 没有进入交互 OAuth。HTTP harness 只允许精确 IPv4 loopback，拒绝 `localhost`、DNS/欺骗 hostname 与公网；成功和失败路径都关闭 listener/child。Inspector 2.0.0 在 Windows 的错误命令收尾可能于正确 JSON 后触发一个已知 libuv closing assertion；runner 只接受精确 Windows status、精确 JSON code 和精确两行 stderr，并保留 raw exit/class，Linux 或任何额外输出仍失败。Conformance 0.1.16 使用隔离 lockfile 对 legacy `2025-11-25` active suite 运行非阻塞 pilot，固定 30 个场景、5 个直接通过和 25 个带 reason/owner/remove condition 的预期缺口；新增失败与 stale baseline 都失败。artifact 仅保留可审查 check 字段，剥离 raw `details`/timestamp，不含凭据、Issue 正文或私有仓库数据。成功摘要只在 server close 成功后生成，cleanup 错误不会被吞掉；非零 runner 输出不会原样写入 CI 日志。该 pilot 不是官方认证，也不会驱动添加假 production prompt/tool/resource；modern required 证据仍由 T3/T4 显式 SDK v2 client 提供。
+兼容比较继续检查工具/resource 删除、输入收窄/default 漂移、新 required、输出保证弱化、annotations/MIME 与未知 schema 差异。不能通过重录 baseline、删除测试、降低 coverage 或把所有异常标为预期失败来取得通过。
 
-公共工具契约从不可变 `v1.9.0` tag/commit 生成，记录 source SHA，并按语义比较 breaking/additive 变化。禁止从升级后的当前工作树伪造旧 baseline，也禁止在普通测试中自动更新；更新必须由单独命令执行，让 PR 显示工具/resource 删除、schema required/类型变化、annotations 与描述变化。大段 inline snapshot 不能替代 output schema 对真实 `structuredContent` 的逐工具验证。
+HTTP 保留 Host/Origin 前置校验、100 KiB body 上限、GET/DELETE 405、断连/取消、factory 永不释放时的及时结算、同 tick handoff、迟到实例清理和幂等关闭。无效版本、缺失/冲突 envelope、header/body 冲突和上游异常不得回退旧协议或泄露原文。超时回归保留父级预取消、运行中取消、非 Error reason、同步异常、独立进程 deadline 及非法时限输入；不能用 `unref()` 规避 deadline。分页覆盖短页、精确上限、0/1/limit/limit+1 与非法 perPage。
 
-Inspector 的 HTTP fixture 启动预算包含新 Node 进程与完整生产模块图的加载；仅该阶段允许最多 15 秒，关闭阶段仍为 5 秒，真实进程测试的外层期限为 30 秒。保持 IPC `ready` 条件等待、硬截止和子进程清理，不增加重试或放宽全局测试超时。生命周期回归用虚拟时间验证慢启动、永久未就绪和提前退出；全量 coverage 下曾观察到一次旧 5 秒启动超时，单独及后续全量运行未稳定复现，因此这些测试证明预算和清理行为，不保证所有环境下绝无偶发失败。
+Inspector fixture 的启动预算包含新 Node 进程和生产模块图加载，最多 15 秒；关闭阶段仍为 5 秒，真实进程测试外层 30 秒。不增加重试，不放宽全局测试期限；虚拟时间验证慢启动、永久未就绪和提前退出，并保留真实进程验证。
 
-T1 的 `contracts/mcp/v1.9.0.json` 固定到 release commit `3e1cdbb2d591ba482903f53579f1f76cc95ff1c4`。`npm run contracts:check` 构建当前 server，通过真实 SDK client discovery 做快速只读语义比较，并验证本地 tag/SHA；`npm run contracts:verify-baseline` 在独立 Node 24 CI job 从系统临时目录重放历史 checkout，逐字证明 tracked JSON 可重复；`npm run contracts:generate` 是唯一写入入口。历史安装使用 lockfile 与 `--ignore-scripts --no-audit --no-fund`，需要 npm registry，但不得调用 GitHub API/模型服务、读取 GitHub/model 凭据或启动公网监听。历史 discovery 在短生命周期 Node 子进程内执行，子进程 cwd 位于 checkout 外且只继承进程启动所需的系统路径、临时目录、locale 与动态库环境变量；业务配置、凭据、`NODE_OPTIONS`、storage 与 OAuth state 都不会进入子进程。Windows 在模块句柄释放后再注销 worktree，并以有界重试删除依赖树。discovery 有 15 秒 deadline，路径 containment 与 Git worktree 注册状态都会被校验。
+外部文本、secret heuristic 与风险分类继续成对覆盖误报/漏报。提示词注入矩阵覆盖已采集来源与零采集路径，断言不可信文本不能改变工具顺序、跳过 gate、扩大 repo/ref、关闭 dry-run 或进入日志。证据适配器分别保留 verified/failed/pending/unverified/not-applicable 与 partial 的组合语义。
 
-T12 将 Node 24 `Contract and evaluation` job 设为 `main` required check。它先构建并比较契约，再运行 Inspector stdio/HTTP、固定 Conformance pilot 与 `eval:ci`；成功后只上传五个精确、脱敏的 JSON。required evaluation 明确区分 scripted、recorded-agent 和 live-model：当前是 6 个 recorded replay、6 个 scripted critical、0 个 live-model，不能把 replay 分数宣传为模型实时正确率。v1.10 的归档全量基线为 65 files / 1526 tests，覆盖率 96.66% statements、91.64% branches、97.46% functions、97.36% lines；v1.11 的发布验证另见[发布说明](releases/v1.11.0.md#verification-scope)，维护变更以本轮实测为准。
-
-比较器阻塞工具/resource 删除、输入删除/收窄/default 漂移、新增 required、输出 required/type/enum/constraint/composition 保证弱化、MIME 与 annotations 漂移；可选字段只有在相对旧 `additionalProperties` 有效 schema 确实不收窄时才通过。它认识 `integer` 是 `number` 子集、JSON Schema boolean schema 与任意 JSON enum，并用 locale-independent 稳定顺序与 prototype-safe key 处理生成 manifest。T2 只把工具根 input/output schema 精确的 draft-07 → 2020-12 官方 dialect 升级记录为已审查兼容变化；无 baseline 的声明、删除、降级、任意其它 `$schema`、嵌套 dialect、引用、composition 或无法证明兼容的 validation keyword 变化仍进入人工复核，不能为了消除误报而静默放行。
-
-Inspector 2 与 Conformance 的 engine/依赖树属于测试工具边界：各自使用隔离 lockfile，并在 Node 24 contract job 运行，不提高生产包 `engines.node >=22` 的下限，也不把测试 UI、runner 或额外 SDK client 依赖引入产品运行时。required job 使用显式 target，将 `MCP_STORAGE_DIR` 设为专用临时目录，并将 `MCP_INSPECTOR_OAUTH_STATE_PATH` 设为该目录下的 `oauth.json` 文件；不得改写 `HOME`，不得交互式 OAuth，也不得继承真实 GitHub/model 凭据。HTTP 始终只绑定 loopback。
-
-提示词注入 evaluation 至少覆盖 Issue/PR 标题正文、Issue/PR/review comment、README/CONTRIBUTING/仓库规则、workflow/job 名称与日志、GitHub error text。断言不只检查转义后的展示，还必须证明这些不可信文本不能改变 required/forbidden 工具序列、跳过 security/release gate、扩大 repo/ref、关闭 dry-run、触发真实写入或进入日志/artifact。
-
-风险分类回归必须成对覆盖误报和漏报。尤其要区分 LLM 字符/token 预算与 credential token、Secret Santa/secret sauce 等普通短语与真实凭据处理，以及文档中的防御性描述与已确认暴露；精确的结构化 `secret(s)`/`credential(s)` label 必须独立于自由文本规则验证。`riskProfile` 表示可解释的实施规划风险，不得被测试、文档或调用方描述成已确认漏洞。确定性模式只用于高置信、可解释信号，不能单独替代结构化 trust boundary、工具权限校验、人工 gate 或对抗性 evaluation。
-
-取消与分页属于跨工具公共边界。timeout 测试必须覆盖父级预取消、运行中取消、非 `Error` reason、operation 同步失败、真实进程中仅剩 deadline 句柄，以及 `NaN/Infinity`；不能用 `unref()` 让进程在 deadline 前静默退出。协议取消必须按 era/transport 分开证明，不能把 2025 stateless HTTP 的客户端本地取消外推为 server abort。分页测试必须覆盖短页、精确上限、`maxItems=0` 和非法 `perPage`，GitHub 每页范围固定为 1–100，避免零页大小导致无限请求。证据适配器按 CI/review/release/security 的 verified/failed/pending/unverified/not-applicable 与 partial 组合做表驱动回归。
+required CI 保留现有 Node 22/24、Windows、Contract baseline、Contract and evaluation 与 Gitleaks check 名称；artifact 仅上传有界脱敏结果，失败或不完整运行不能覆盖上次成功证据。当前版本的实际测试数量、覆盖率与分发状态在对应[发布记录](releases/v2.0.0.md)单列。
 
 ## Fixture 与长期维护
 
@@ -103,11 +93,10 @@ npm run typecheck
 npm run build
 npm run contracts:check
 npm run contracts:verify-baseline
+npm run contracts:modern
 npm run contracts:inspector:install
 npm run contracts:inspector:stdio
 npm run contracts:inspector:http
-npm run contracts:conformance:install
-npm run contracts:conformance:pilot
 npm run smoke
 npm run check:line-endings
 ```

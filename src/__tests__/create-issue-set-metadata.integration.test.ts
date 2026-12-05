@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { McpServer } from "@modelcontextprotocol/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Octokit } from "@octokit/rest";
-import { connectStdioMcp, type McpProtocolEra } from "./fixtures/mcp-client.js";
+import { connectStdioMcp, MODERN_PROTOCOL_VERSION } from "./fixtures/mcp-client.js";
 import { compareMcpContracts, createMcpContractManifest, type McpContractManifest } from "../contracts/mcp-manifest.js";
 
 vi.mock("../config.js", () => ({ config: { githubToken: "test-token", githubOwner: "owner", githubRepo: "repo" } }));
@@ -22,7 +22,7 @@ function digestFrom(result: { structuredContent?: unknown }): string {
   return digest as string;
 }
 
-async function fixture(era: McpProtocolEra) {
+async function fixture() {
   const remote: Issue[] = [];
   const create = vi.fn(async (payload: Payload) => {
     const issue = { number: remote.length + 1, title: payload.title, body: payload.body, html_url: `https://github.com/owner/repo/issues/${remote.length + 1}`, labels: payload.labels ?? [], assignees: [] as [] };
@@ -33,9 +33,11 @@ async function fixture(era: McpProtocolEra) {
   const connection = await connectStdioMcp(() => {
     const server = new McpServer({ name: "issue-recovery-protocol", version: "1.0.0" });
     registerCreateIssueSetTool(server); return server;
-  }, era);
+  });
   closeCallbacks.push(connection.close);
-  return { ...connection, create, listForRepo, remote, key: `protocol-${era}-${++sequence}` };
+  expect(connection.client.getProtocolEra()).toBe("modern");
+  expect(connection.client.getNegotiatedProtocolVersion()).toBe(MODERN_PROTOCOL_VERSION);
+  return { ...connection, create, listForRepo, remote, key: `protocol-modern-${++sequence}` };
 }
 
 afterEach(async () => {
@@ -43,25 +45,25 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe.each(["legacy", "modern"] as const)("%s issue recovery metadata over real SDK stdio routing", (era) => {
-  it("preserves the old public input contract and ignores same-name arbitrary legacy arguments", async () => {
-    const f = await fixture(era);
+describe("issue recovery metadata over modern SDK stdio routing", () => {
+  it("preserves the public input contract and ignores same-name arbitrary arguments", async () => {
+    const f = await fixture();
     const discovered = (await f.client.listTools()).tools.find((tool) => tool.name === "create_issue_set")!;
     const historical = { ...baseline, tools: baseline.tools.filter((tool) => tool.name === "create_issue_set"), resources: [] };
     const current = createMcpContractManifest({ server: baseline.server, tools: [{ ...discovered, annotations: Object.fromEntries(Object.entries(discovered.annotations ?? {}).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean")) }], resources: [] }, baseline.source);
     expect(compareMcpContracts(historical, current).breaking).toEqual([]);
     expect(discovered.inputSchema.properties).not.toHaveProperty("idempotencyKey");
     expect(discovered.inputSchema.properties).not.toHaveProperty("previewDigest");
-    const legacy = await f.client.callTool({ name: "create_issue_set", arguments: { ...args, idempotencyKey: 42, previewDigest: { ignored: "legacy-extra" } } });
+    const extraArguments = await f.client.callTool({ name: "create_issue_set", arguments: { ...args, idempotencyKey: 42, previewDigest: { ignored: "extra-argument" } } });
     const plain = await f.client.callTool({ name: "create_issue_set", arguments: args });
-    expect(legacy.isError).not.toBe(true);
-    expect(legacy.structuredContent).toMatchObject({ dryRun: true, count: 1, issues: [], previewDigest: digestFrom(plain) });
+    expect(extraArguments.isError).not.toBe(true);
+    expect(extraArguments.structuredContent).toMatchObject({ dryRun: true, count: 1, issues: [], previewDigest: digestFrom(plain) });
     expect(f.create).not.toHaveBeenCalled(); expect(f.listForRepo).not.toHaveBeenCalled();
   });
 
-  it("keeps legacy live writes compatible without treating extra arguments as recovery controls", async () => {
-    const f = await fixture(era);
-    const result = await f.client.callTool({ name: "create_issue_set", arguments: { ...args, dryRun: false, idempotencyKey: 42, previewDigest: { ignored: "legacy-extra" } } });
+  it("keeps explicit live writes independent of arbitrary recovery argument fields", async () => {
+    const f = await fixture();
+    const result = await f.client.callTool({ name: "create_issue_set", arguments: { ...args, dryRun: false, idempotencyKey: 42, previewDigest: { ignored: "extra-argument" } } });
     expect(result.isError).not.toBe(true);
     expect(result.structuredContent).toMatchObject({ count: 1, recovery: { status: "completed" } });
     expect(f.create).toHaveBeenCalledTimes(1); expect(f.listForRepo).not.toHaveBeenCalled();
@@ -69,7 +71,7 @@ describe.each(["legacy", "modern"] as const)("%s issue recovery metadata over re
   });
 
   it("passes strict metadata through preview, live creation and idempotent recovery", async () => {
-    const f = await fixture(era);
+    const f = await fixture();
     const preview = await f.client.callTool({ name: "create_issue_set", arguments: args, _meta: { [ISSUE_RECOVERY_META_KEY]: { idempotencyKey: f.key } } });
     expect(preview.isError).not.toBe(true);
     const previewDigest = digestFrom(preview);
@@ -87,7 +89,7 @@ describe.each(["legacy", "modern"] as const)("%s issue recovery metadata over re
   });
 
   it.each([null, 42, [], { idempotencyKey: 42 }, { idempotencyKey: "" }, { idempotencyKey: "x".repeat(129) }, { previewDigest: "invalid-private-value" }, { extra: "private-metadata" }])("rejects invalid metadata %j before GitHub access", async (metadata) => {
-    const f = await fixture(era);
+    const f = await fixture();
     const client = vi.mocked(github.getOctokit); client.mockClear();
     const result = await f.client.callTool({ name: "create_issue_set", arguments: { ...args, dryRun: false }, _meta: { [ISSUE_RECOVERY_META_KEY]: metadata } });
     expect(result.isError).toBe(true);
@@ -97,7 +99,7 @@ describe.each(["legacy", "modern"] as const)("%s issue recovery metadata over re
   });
 
   it("rejects a metadata digest mismatch before any recovery read or write", async () => {
-    const f = await fixture(era);
+    const f = await fixture();
     const preview = await f.client.callTool({ name: "create_issue_set", arguments: args, _meta: { [ISSUE_RECOVERY_META_KEY]: { idempotencyKey: f.key } } });
     const result = await f.client.callTool({ name: "create_issue_set", arguments: { ...args, dryRun: false, issues: [{ ...args.issues[0], body: "Changed after reviewing preview." }] }, _meta: { [ISSUE_RECOVERY_META_KEY]: { idempotencyKey: f.key, previewDigest: digestFrom(preview) } } });
     expect(result.structuredContent).toMatchObject({ count: 0, recovery: { status: "blocked", retrySafe: false }, items: [{ status: "pending" }] });
@@ -105,7 +107,7 @@ describe.each(["legacy", "modern"] as const)("%s issue recovery metadata over re
   });
 
   it("preserves cancellation propagation and uncertain-write recovery with metadata", async () => {
-    const f = await fixture(era);
+    const f = await fixture();
     await f.client.listTools();
     let start!: () => void; const started = new Promise<void>((resolve) => { start = resolve; });
     let cancel!: () => void; const cancelled = new Promise<void>((resolve) => { cancel = resolve; });

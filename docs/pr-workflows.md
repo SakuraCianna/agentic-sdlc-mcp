@@ -14,7 +14,7 @@ node dist/cli.js assess-pr --repo owner/repository --pr 12 --json --output asses
 
 Inject `GITHUB_TOKEN` through the process or client's secret configuration. The CLI does not read home configuration or `.env`. Its effective `readOnly` value is always `true`; diagnostic `mcpReadOnlyConfigured` only reports whether the separate MCP live-write guard is configured. Offline diagnostics work without a token and return exit 2 when configuration is missing. The diagnostic version identifies the installed CLI; restart a long-running MCP connection and inspect discovery to verify that server's actual version.
 
-Both binaries are available in the published `agentic-sdlc-mcp@1.11.0` npm package; see the [distribution record](releases/v1.11.0.md#published-distribution-record). Unreleased maintenance changes require a reviewed checkout or locally prepared tarball and are not installed by pinning that published version.
+Both binaries are included in the 2.0.0 candidate; see [migration and publication status](releases/v2.0.0.md). Use a reviewed checkout or prepared tarball until exact publication is verified. The MCP binary requires the modern protocol; the read-only CLI does not depend on an MCP host.
 
 ## Decisions and exit codes
 
@@ -36,7 +36,7 @@ Successful reports identify complete 40- or 64-character hexadecimal PR head/bas
 
 The reusable workflow at [.github/workflows/pr-evidence.yml](../.github/workflows/pr-evidence.yml) is repository source, not an npm-bundled workflow, and only runs when called. It installs an exact published package without lifecycle scripts, uses read-only permissions and never checks out or executes PR code.
 
-This template pins the workflow to the published 1.11.0 release commit and installs the matching exact npm version. Both are covered by the [distribution record](releases/v1.11.0.md#published-distribution-record). Review the pinned workflow before adopting it; it uses the released package rather than any unreleased maintenance fixes:
+This example pins the previously published workflow and CLI at 1.11.0; both remain covered by their [distribution record](releases/v1.11.0.md#published-distribution-record). It is a CLI-only path and does not enable legacy MCP support in 2.0. After the new release, pin its reviewed full source commit and exact package version to use the new fixes:
 
 ```yaml
 name: PR evidence

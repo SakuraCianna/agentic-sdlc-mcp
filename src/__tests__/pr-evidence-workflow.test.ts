@@ -17,7 +17,7 @@ describe("reusable PR evidence trust boundary", () => {
     expect(Object.keys(workflow.on)).toEqual(["workflow_call"]);
     expect(workflow.on.workflow_call.inputs.pull_number.type).toBe("number");
     expect(workflow.on.workflow_call.inputs.enforce).toEqual(expect.objectContaining({ type: "boolean", default: false }));
-    expect(workflow.on.workflow_call.inputs.package_version.default).toBe("1.11.0");
+    expect(workflow.on.workflow_call.inputs.package_version.default).toBe("2.0.0");
     expect(workflow.permissions).toEqual({ contents: "read", checks: "read", "pull-requests": "read", actions: "read" });
     expect(steps.some((step) => step.uses?.startsWith("actions/checkout@"))).toBe(false);
     expect(source).not.toMatch(/pull_request_target|secrets: inherit|npm (?:ci|run)/);

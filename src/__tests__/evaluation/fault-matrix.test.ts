@@ -181,7 +181,7 @@ describe("T11 GitHub fault injection matrix", () => {
       resolved,
       `${JSON.stringify({
         schemaVersion: "1.0",
-        generatedFrom: "fixed GitHub faults through real MCP 2.0.0 Client.callTool",
+        generatedFrom: "fixed GitHub faults through real MCP 2026-07-28 Client.callTool",
         expectedReports: expectedIds.length,
         completedReports: reports.length,
         complete: true,

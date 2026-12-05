@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { V1_9_0_CONTRACT_SHA256 } from "../../../scripts/lib/mcp-contract-source.mjs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -70,6 +72,10 @@ function runGenerator(args: string[]) {
 }
 
 describe("immutable v1.9.0 MCP contract baseline", () => {
+  it("preserves the immutable historical JSON digest without executing a historical SDK", () => {
+    expect(createHash("sha256").update(readBaselineText()).digest("hex")).toBe(V1_9_0_CONTRACT_SHA256);
+  });
+
   it("records complete public discovery metadata from the pinned release", () => {
     const baseline = readBaseline();
 
@@ -143,7 +149,22 @@ describe("immutable v1.9.0 MCP contract baseline", () => {
       message: "inside contracts/mcp",
     },
     {
-      name: "tag and commit mismatch",
+      name: "modern output version different from package",
+      args: ["--candidate", "--expected-commit", "0".repeat(40), "--release-url", SOURCE.releaseUrl, "--output", "contracts/mcp/v9.9.9-candidate.json", "--update"],
+      message: "exact package version",
+    },
+    {
+      name: "reserved modern wire descriptor output",
+      args: ["--candidate", "--expected-commit", "0".repeat(40), "--release-url", SOURCE.releaseUrl, "--output", "contracts/mcp/modern-wire.json", "--update"],
+      message: "versioned JSON filename",
+    },
+    {
+      name: "candidate source that is not current HEAD",
+      args: ["--candidate", "--expected-commit", "0".repeat(40), "--release-url", SOURCE.releaseUrl, "--output", "contracts/mcp/v2.0.0-candidate.json", "--update"],
+      message: "current full HEAD SHA",
+    },
+    {
+      name: "historical rewrite even with explicit update",
       args: [
         "--tag",
         SOURCE.tag,
@@ -155,7 +176,7 @@ describe("immutable v1.9.0 MCP contract baseline", () => {
         "contracts/mcp/v1.9.0.json",
         "--update",
       ],
-      message: `Tag ${SOURCE.tag} resolves to`,
+      message: "Historical v1.9.0 baseline is immutable",
     },
   ])("rejects $name without changing the baseline", ({ args, message }) => {
     const before = readBaselineText();

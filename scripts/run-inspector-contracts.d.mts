@@ -19,6 +19,7 @@ export interface InspectorStdioArgumentsOptions {
 
 export interface InspectorHttpArgumentsOptions {
   serverUrl: string;
+  configPath: string;
   method: string;
   toolName?: string;
   toolArguments?: Record<string, unknown>;
@@ -98,3 +99,5 @@ export function runInspectorStdioContracts(
 export function runInspectorHttpContracts(
   projectRoot?: string
 ): Promise<Record<string, unknown>>;
+
+export function createInspectorServerConfig(options: { projectRoot: string; serverEnvironment: NodeJS.ProcessEnv; transport?: "stdio" | "http"; serverUrl?: string }): { mcpServers: Record<string, Record<string, unknown>> };

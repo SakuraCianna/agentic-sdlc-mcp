@@ -1,6 +1,6 @@
 # agentic-sdlc-mcp 2.0.0：仅支持现代协议的发布设计
 
-状态：**待设计确认，尚未实施或发布**。日期：2026-12-06。
+状态：**设计已确认，实施中，尚未发布**。日期：2026-12-06。
 
 ## 目标与范围
 
@@ -13,7 +13,7 @@
 ## 规范与依赖依据
 
 - [MCP 最新正式发布](https://github.com/modelcontextprotocol/modelcontextprotocol/releases/latest)在核验时仍为 `2026-07-28`。其[变更说明](https://modelcontextprotocol.io/specification/2026-07-28/changelog)、[基础消息定义](https://modelcontextprotocol.io/specification/2026-07-28/basic)和[Discovery 定义](https://modelcontextprotocol.io/specification/2026-07-28/server/discover)约束无 initialize 握手、逐请求 metadata、`server/discover` 和现代结果格式。
-- [官方 SDK 的严格模式](https://ts.sdk.modelcontextprotocol.io/v2/serving/legacy-clients)提供 `legacy: 'reject'`。已安装 SDK 2.0.0 的真实类型和实现也具备该能力；当前双协议行为是项目配置和外围适配器的选择，而非 SDK 限制。
+- [官方 SDK 的严格模式](https://ts.sdk.modelcontextprotocol.io/v2/serving/legacy-clients)提供 `legacy: 'reject'`。设计调研时已从当时安装的 SDK 2.0.0 类型与实现核验该能力；1.11.0 的双协议行为源于项目适配器选择。2.0 实施升级 SDK 后固定严格模式。
 - 本版按核验时的稳定版本精确固定 [server](https://registry.npmjs.org/@modelcontextprotocol%2fserver/2.4.0)/[client](https://registry.npmjs.org/@modelcontextprotocol%2fclient/2.4.0) **2.4.0**、[Node adapter](https://registry.npmjs.org/@modelcontextprotocol%2fnode/2.1.2) **2.1.2**、[Express adapter](https://registry.npmjs.org/@modelcontextprotocol%2fexpress/2.0.2) **2.0.2**；不假定各包版本号必须相同。现有其他依赖保持任务相关的最小变更，产品 Node 22+ 下限保留。
 
 ## 协议行为
@@ -94,4 +94,4 @@ npm.cmd run release:prepare -- --output-name v2-modern-review
 - 发布后分别核验 npm 精确 2.0.0、Registry 身份/版本/transport、tag 与 source commit、安装包两个入口和现代 runtime discovery。分发失败如实报告，不覆盖已发布版本。
 - 需要旧协议的用户固定已发布 1.11.0 并重启客户端连接；2.0 不增加兼容开关。失败修复使用新版本或普通 revert PR，不强推、不篡改旧制品。
 
-设计确认后进入上述实施阶段；本文件本身不声明协议代码已改、SDK 已升级或 2.0 已发布。
+已确认按上述范围实施并正式发布。各阶段以实际代码、检查和分发记录更新状态，不以本设计文件代替验证。
