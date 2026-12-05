@@ -4,8 +4,6 @@ import { localhostHostValidation } from "@modelcontextprotocol/express";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import {
   createMcpHandler as createSdkMcpHandler,
-  isLegacyRequest,
-  WebStandardStreamableHTTPServerTransport,
   type McpHandlerRequestOptions,
   type McpHttpHandler,
   type McpServerFactory as SdkMcpServerFactory,
@@ -101,88 +99,6 @@ function internalHandlerErrorResponse(parsedBody: unknown): globalThis.Response 
   }, { status: 500 });
 }
 
-async function serveLegacyJsonRequest(
-  createServer: McpServerFactory,
-  request: globalThis.Request,
-  options: McpHandlerRequestOptions | undefined,
-  registerExchange: (close: ExchangeCloser) => boolean,
-  unregisterExchange: (close: ExchangeCloser) => void
-): Promise<globalThis.Response> {
-  let requestServer: Awaited<ReturnType<McpServerFactory>> | undefined;
-  let transport: WebStandardStreamableHTTPServerTransport | undefined;
-  let resolveClosed: ((response: globalThis.Response) => void) | undefined;
-  const closedResponse = new Promise<globalThis.Response>((resolve) => {
-    resolveClosed = resolve;
-  });
-  let closed = false;
-  let closePromise: Promise<void> | undefined;
-  const close = (): Promise<void> => {
-    closePromise ??= (async () => {
-      closed = true;
-      resolveClosed?.(new globalThis.Response(null, { status: 499 }));
-      const activeTransport = transport;
-      const activeServer = requestServer;
-      await Promise.allSettled([
-        ...(activeTransport
-          ? [Promise.resolve().then(() => activeTransport.close())]
-          : []),
-        ...(activeServer
-          ? [Promise.resolve().then(() => activeServer.close())]
-          : []),
-      ]);
-    })();
-    return closePromise;
-  };
-  const abortExchange = (): void => {
-    void close();
-  };
-
-  if (!registerExchange(close)) {
-    await close();
-    return await closedResponse;
-  }
-  request.signal.addEventListener("abort", abortExchange, { once: true });
-
-  try {
-    if (request.signal.aborted) {
-      await close();
-      return await closedResponse;
-    }
-    const operation = (async (): Promise<globalThis.Response> => {
-      const server = await createServer({
-        era: "legacy",
-        authInfo: options?.authInfo,
-        requestInfo: request,
-      });
-      requestServer = server;
-      if (closed) {
-        await server.close();
-        return await closedResponse;
-      }
-
-      const requestTransport = new WebStandardStreamableHTTPServerTransport({
-        sessionIdGenerator: undefined,
-        enableJsonResponse: true,
-      });
-      transport = requestTransport;
-      await server.connect(requestTransport);
-      if (closed) return await closedResponse;
-      return await requestTransport.handleRequest(request, options);
-    })();
-    // The close response may win while an uncooperative factory stays pending.
-    // Keep a rejection observer attached so a later factory failure is contained.
-    void operation.catch(() => undefined);
-    return await Promise.race([
-      operation,
-      closedResponse,
-    ]);
-  } finally {
-    request.signal.removeEventListener("abort", abortExchange);
-    unregisterExchange(close);
-    await close();
-  }
-}
-
 async function serveModernRequest(
   modernHandler: McpHttpHandler,
   request: globalThis.Request,
@@ -226,7 +142,7 @@ async function serveModernRequest(
   }
 }
 
-/** Build the official dual-era stateless handler used by every HTTP adapter. */
+/** Build the modern-only stateless handler used by every HTTP adapter. */
 export function createMcpHttpHandler(
   createServer: McpServerFactory = createAgenticSdlcServer
 ): McpHttpHandler {
@@ -296,21 +212,13 @@ export function createMcpHttpHandler(
       if (closed) return Promise.reject(new Error("This MCP handler has been closed"));
       const response = (async () => {
         try {
-          return (await isLegacyRequest(request, options?.parsedBody))
-            ? await serveLegacyJsonRequest(
-                createServer,
-                request,
-                options,
-                registerExchange,
-                unregisterExchange
-              )
-            : await serveModernRequest(
-                modernHandler,
-                request,
-                options,
-                registerExchange,
-                unregisterExchange
-              );
+          return await serveModernRequest(
+            modernHandler,
+            request,
+            options,
+            registerExchange,
+            unregisterExchange
+          );
         } catch {
           return internalHandlerErrorResponse(options?.parsedBody);
         }
@@ -346,7 +254,7 @@ export function createMcpHttpApp(
   createServer: McpServerFactory = createAgenticSdlcServer
 ): Express {
   // Reject untrusted network headers before reading request bodies, then retain
-  // the bounded JSON contract used by the legacy adapter.
+  // the bounded JSON request contract.
   const app = express();
   app.use(localhostHostValidation());
   app.use(validateLocalOrigin);

@@ -4,15 +4,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   createContractCollectorEnvironment,
-  createPinnedNpmEnvironment,
   isPathInside,
-  isWorktreeListed,
   validatePinnedContractSource,
 } from "../../../scripts/lib/pinned-mcp-contract.mjs";
 
 const FULL_SHA = "3e1cdbb2d591ba482903f53579f1f76cc95ff1c4";
 
-describe("pinned MCP contract checkout safety", () => {
+describe("MCP contract source and collector isolation", () => {
   it("accepts only descendants, not equal, sibling, or prefix-collision paths", () => {
     const parent = path.resolve("contract-temp");
 
@@ -46,35 +44,6 @@ describe("pinned MCP contract checkout safety", () => {
     ).not.toThrow();
   });
 
-  it("matches exact NUL-delimited porcelain worktree paths", () => {
-    const parent = path.resolve("contract-temp");
-    const checkout = path.join(parent, "checkout with spaces");
-    const sibling = path.join(parent, "checkout with spaces-extra");
-    const porcelain = [
-      `worktree ${checkout}`,
-      `HEAD ${FULL_SHA}`,
-      "detached",
-      "",
-      `worktree ${sibling}`,
-      `HEAD ${FULL_SHA}`,
-      "detached",
-      "",
-    ].join("\0");
-
-    expect(isWorktreeListed(porcelain, checkout)).toBe(true);
-    expect(isWorktreeListed(porcelain, parent)).toBe(false);
-    expect(isWorktreeListed(porcelain, `${checkout}-prefix`)).toBe(false);
-  });
-
-  it("fails closed to no match for malformed or line-delimited output", () => {
-    const checkout = path.resolve("contract-temp", "checkout");
-
-    expect(isWorktreeListed("", checkout)).toBe(false);
-    expect(
-      isWorktreeListed(`worktree ${checkout}\nHEAD ${FULL_SHA}\n`, checkout)
-    ).toBe(false);
-  });
-
   it("removes credentials and local state paths from the collector environment", () => {
     const environment = {
       PATH: "C:\\safe-bin",
@@ -106,17 +75,4 @@ describe("pinned MCP contract checkout safety", () => {
     expect(environment.GITHUB_TOKEN).toBe("placeholder-github-token");
   });
 
-  it("does not propagate an outer npm publish dry-run into the pinned checkout", () => {
-    const environment = {
-      PATH: "C:\\safe-bin",
-      npm_config_dry_run: "true",
-      NPM_CONFIG_REGISTRY: "https://registry.npmjs.org/",
-    };
-
-    expect(createPinnedNpmEnvironment(environment)).toEqual({
-      PATH: "C:\\safe-bin",
-      NPM_CONFIG_REGISTRY: "https://registry.npmjs.org/",
-    });
-    expect(environment.npm_config_dry_run).toBe("true");
-  });
 });

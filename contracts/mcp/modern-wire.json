@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "supportedVersions": ["2026-07-28"],
+  "legacy": "reject",
+  "wireBreakingChange": "2025-11-25 and claim-less requests are no longer supported",
+  "legacyRollbackPackageVersion": "1.11.0"
+}

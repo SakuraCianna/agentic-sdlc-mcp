@@ -1,6 +1,6 @@
 {
   "name": "agentic-sdlc-mcp",
-  "version": "1.11.0",
+  "version": "2.0.0",
   "mcpName": "io.github.SakuraCianna/agentic-sdlc-mcp",
   "description": "An MCP Server acting as an Agentic SDLC Control Plane — helps AI coding agents plan, create, test, review, secure, and release software following GitHub Agentic AI best practices.",
   "type": "module",
@@ -43,7 +43,7 @@
     "eval:budgets": "node scripts/run-deterministic-evaluation.mjs --group budgets",
     "eval:faults": "node scripts/run-deterministic-evaluation.mjs --group faults",
     "eval:ci": "npm run build && npm run eval:deterministic -- --group score && npm run eval:deterministic -- --group selection && npm run eval:deterministic -- --group critical && npm run eval:budgets && npm run eval:faults && node scripts/write-evaluation-ci-summary.mjs",
-    "contracts:generate": "npm run build && node scripts/generate-mcp-contract.mjs --tag v1.9.0 --expected-commit 3e1cdbb2d591ba482903f53579f1f76cc95ff1c4 --release-url https://github.com/SakuraCianna/agentic-sdlc-mcp/releases/tag/v1.9.0 --output contracts/mcp/v1.9.0.json --update",
+    "contracts:generate": "npm run build && node scripts/generate-mcp-contract.mjs",
     "contracts:check": "npm run build && node scripts/check-mcp-contract.mjs",
     "contracts:verify-baseline": "npm run build && node scripts/verify-mcp-baseline.mjs",
     "contracts:inspector:install": "npm ci --prefix tools/inspector --ignore-scripts --no-audit --no-fund",
@@ -51,13 +51,12 @@
     "contracts:inspector:stdio": "node scripts/run-inspector-contracts.mjs",
     "precontracts:inspector:http": "npm run build",
     "contracts:inspector:http": "node scripts/run-inspector-contracts.mjs --transport http",
-    "contracts:conformance:install": "npm ci --prefix tools/conformance --ignore-scripts --no-audit --no-fund",
-    "precontracts:conformance:pilot": "npm run build",
-    "contracts:conformance:pilot": "node scripts/run-conformance-pilot.mjs",
     "smoke": "node dist/index.js --smoke",
     "sdlc": "node dist/cli.js",
     "release:prepare": "npm run build && node scripts/prepare-release.mjs",
-    "prepublishOnly": "npm run build && node scripts/verify-mcp-baseline.mjs && node scripts/check-mcp-contract.mjs && npm run typecheck && npm run test && npm run smoke"
+    "prepublishOnly": "npm run build && node scripts/verify-mcp-baseline.mjs && node scripts/check-mcp-contract.mjs --require-candidate && npm run typecheck && npm run test && npm run smoke",
+    "precontracts:modern": "npm run build",
+    "contracts:modern": "node scripts/run-modern-wire-contracts.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -86,9 +85,9 @@
   },
   "homepage": "https://github.com/SakuraCianna/agentic-sdlc-mcp#readme",
   "dependencies": {
-    "@modelcontextprotocol/express": "2.0.0",
-    "@modelcontextprotocol/node": "2.0.0",
-    "@modelcontextprotocol/server": "2.0.0",
+    "@modelcontextprotocol/express": "2.0.2",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "@octokit/rest": "^22.0.1",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
@@ -96,13 +95,13 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.0.0",
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/express": "^5.0.6",
     "@types/node": "^26.1.0",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "^4.1.12",
     "rimraf": "^6.0.1",
     "tsx": "^4.19.2",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.12"
   }
 }

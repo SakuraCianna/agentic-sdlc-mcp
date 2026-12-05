@@ -1,4 +1,4 @@
-import { SdkErrorCode } from "@modelcontextprotocol/client";
+import { InMemoryTransport, SdkErrorCode } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,74 +6,40 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOOL_NAMES } from "../catalog.js";
 import { createMcpHttpHandler } from "../http-server.js";
 import { createAgenticSdlcServer } from "../server.js";
-import {
-  LEGACY_PROTOCOL_VERSION,
-  MODERN_PROTOCOL_VERSION,
-  connectDirectFetchMcp,
-  connectStdioMcp,
-  type HttpWireObservation,
-  type McpProtocolEra,
-} from "./fixtures/mcp-client.js";
+import { serveMcpStdio } from "../stdio-server.js";
+import { SERVER_INFO } from "../version.js";
+import { MODERN_PROTOCOL_VERSION, connectDirectFetchMcp, connectStdioMcp, type HttpWireObservation } from "./fixtures/mcp-client.js";
 
 const RESOURCE_URIS = [
-  "sdlc://standards/agentic-sdlc",
-  "sdlc://templates/handoff",
-  "sdlc://templates/issue",
-  "sdlc://templates/pr-summary",
-  "sdlc://templates/release-readiness",
+  "sdlc://standards/agentic-sdlc", "sdlc://templates/handoff", "sdlc://templates/issue",
+  "sdlc://templates/pr-summary", "sdlc://templates/release-readiness",
 ] as const;
-
-const ERAS: McpProtocolEra[] = ["legacy", "modern"];
 
 function settleWithin<T>(promise: Promise<T>, timeoutMs = 500): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`Promise did not settle within ${timeoutMs}ms`));
-    }, timeoutMs);
+    const timer = setTimeout(() => reject(new Error(`Promise did not settle within ${timeoutMs}ms`)), timeoutMs);
     void promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error);
-      }
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error: unknown) => { clearTimeout(timer); reject(error); }
     );
   });
 }
 
-function createRawEraRequest(
-  era: McpProtocolEra,
-  id: number,
-  signal?: AbortSignal
-): Request {
-  const headers: Record<string, string> = {
-    accept: "application/json, text/event-stream",
-    "content-type": "application/json",
-  };
-  const params: Record<string, unknown> = {};
-  if (era === "modern") {
-    headers["mcp-method"] = "tools/list";
-    headers["mcp-protocol-version"] = MODERN_PROTOCOL_VERSION;
-    params["_meta"] = {
-      "io.modelcontextprotocol/clientCapabilities": {},
-      "io.modelcontextprotocol/clientInfo": {
-        name: "pending-factory-test",
-        version: "1.0.0",
-      },
-      "io.modelcontextprotocol/protocolVersion": MODERN_PROTOCOL_VERSION,
-    };
-  }
+function modernParams(): Record<string, unknown> {
+  return { _meta: {
+    "io.modelcontextprotocol/clientCapabilities": {},
+    "io.modelcontextprotocol/protocolVersion": MODERN_PROTOCOL_VERSION,
+  } };
+}
+
+function rawRequest(id: number, signal?: AbortSignal, method = "tools/list", params = modernParams()): Request {
   return new Request("http://localhost/mcp", {
     method: "POST",
-    headers,
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id,
-      method: "tools/list",
-      params,
-    }),
+    headers: {
+      accept: "application/json, text/event-stream", "content-type": "application/json",
+      "mcp-method": method, "mcp-protocol-version": MODERN_PROTOCOL_VERSION,
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
     ...(signal ? { signal } : {}),
   });
 }
@@ -85,469 +51,293 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function observationFor(
-  observations: HttpWireObservation[],
-  method: string
-): HttpWireObservation {
+function observationFor(observations: HttpWireObservation[], method: string): HttpWireObservation {
   const observation = observations.find((entry) => entry.requestMethod === method);
   expect(observation, `missing ${method} wire observation`).toBeDefined();
   return observation!;
 }
 
-describe("MCP 2025/2026 era routing", () => {
+function expectCompleteWireResult(message: unknown): Record<string, unknown> {
+  const result = asRecord(asRecord(message)["result"]);
+  expect(result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private" });
+  expect(asRecord(result["_meta"])["io.modelcontextprotocol/serverInfo"]).toEqual(SERVER_INFO);
+  return result;
+}
+
+describe("MCP modern-only transport boundary", () => {
   const closeCallbacks: Array<() => Promise<void>> = [];
+  afterEach(async () => { await Promise.allSettled(closeCallbacks.splice(0).map((close) => close())); });
 
-  afterEach(async () => {
-    await Promise.allSettled(closeCallbacks.splice(0).map((close) => close()));
+  it("serves the public contract through the modern stdio entry", async () => {
+    const fixture = await connectStdioMcp(createAgenticSdlcServer);
+    closeCallbacks.push(fixture.close);
+    expect(fixture.client.getProtocolEra()).toBe("modern");
+    expect(fixture.client.getNegotiatedProtocolVersion()).toBe(MODERN_PROTOCOL_VERSION);
+    const [tools, resources] = await Promise.all([fixture.client.listTools(), fixture.client.listResources()]);
+    expect(tools.tools.map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
+    expect(resources.resources.map((resource) => resource.uri).sort()).toEqual([...RESOURCE_URIS].sort());
   });
 
-  it.each(ERAS)("serves identical discovery over the %s stdio entry", async (era) => {
-    const fixture = await connectStdioMcp(createAgenticSdlcServer, era);
+  it("preserves cache and server metadata in raw discover, list and read HTTP results", async () => {
+    const fixture = await connectDirectFetchMcp(createMcpHttpHandler());
     closeCallbacks.push(fixture.close);
-
-    expect(fixture.client.getProtocolEra()).toBe(era);
-    expect(fixture.client.getNegotiatedProtocolVersion()).toBe(
-      era === "modern" ? MODERN_PROTOCOL_VERSION : LEGACY_PROTOCOL_VERSION
-    );
-    const [tools, resources] = await Promise.all([
-      fixture.client.listTools(),
-      fixture.client.listResources(),
-    ]);
-    expect(tools.tools.map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
-    expect(resources.resources.map((resource) => resource.uri).sort()).toEqual(
-      [...RESOURCE_URIS].sort()
-    );
-  });
-
-  it.each(ERAS)("serves identical discovery through %s direct-fetch HTTP", async (era) => {
-    const fixture = await connectDirectFetchMcp(createMcpHttpHandler(), era);
-    closeCallbacks.push(fixture.close);
-
-    const [tools, resources] = await Promise.all([
-      fixture.client.listTools(),
-      fixture.client.listResources(),
-    ]);
-    expect(tools.tools.map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
-    expect(resources.resources.map((resource) => resource.uri).sort()).toEqual(
-      [...RESOURCE_URIS].sort()
-    );
-
-    if (era === "legacy") {
-      expect(fixture.observations.map((entry) => entry.requestMethod)).toContain("initialize");
-      expect(fixture.observations.map((entry) => entry.requestMethod)).not.toContain("server/discover");
-      const initialize = observationFor(fixture.observations, "initialize");
-      expect(initialize.protocolVersionHeader).toBeNull();
-      expect(initialize.mcpMethodHeader).toBeNull();
-      return;
-    }
-
+    await fixture.client.listTools();
+    await fixture.client.listResources();
+    await fixture.client.readResource({ uri: RESOURCE_URIS[0] });
     expect(fixture.observations.map((entry) => entry.requestMethod)).not.toContain("initialize");
-    const discover = observationFor(fixture.observations, "server/discover");
-    const listTools = observationFor(fixture.observations, "tools/list");
-    for (const observation of [discover, listTools]) {
+    for (const method of ["server/discover", "tools/list", "resources/list", "resources/read"]) {
+      const observation = observationFor(fixture.observations, method);
       expect(observation.protocolVersionHeader).toBe(MODERN_PROTOCOL_VERSION);
-      expect(observation.mcpMethodHeader).toBe(observation.requestMethod);
-      const request = asRecord(observation.requestBody);
-      const params = asRecord(request["params"]);
-      const metadata = asRecord(params["_meta"]);
-      expect(metadata["io.modelcontextprotocol/protocolVersion"]).toBe(
-        MODERN_PROTOCOL_VERSION
-      );
-
-      const response = asRecord(observation.responseBody);
-      const result = asRecord(response["result"]);
-      expect(result).toEqual(expect.objectContaining({
-        resultType: "complete",
-        ttlMs: 0,
-        cacheScope: "private",
-      }));
-      expect(asRecord(result["_meta"])).toEqual(expect.objectContaining({
-        "io.modelcontextprotocol/serverInfo": {
-          name: "agentic-sdlc-mcp",
-          version: "1.11.0",
-        },
-      }));
+      expect(observation.mcpMethodHeader).toBe(method);
+      const metadata = asRecord(asRecord(asRecord(observation.requestBody)["params"])["_meta"]);
+      expect(metadata["io.modelcontextprotocol/protocolVersion"]).toBe(MODERN_PROTOCOL_VERSION);
+      expect(metadata["io.modelcontextprotocol/clientCapabilities"]).toEqual({});
+      expectCompleteWireResult(observation.responseBody);
     }
   });
 
-  it("rejects an unsupported modern pin instead of falling back to legacy", async () => {
-    await expect(connectStdioMcp(
-      createAgenticSdlcServer,
-      "modern",
-      "2099-01-01"
-    )).rejects.toThrow(/protocol|version/i);
-    await expect(connectDirectFetchMcp(
-      createMcpHttpHandler(),
-      "modern",
-      "2099-01-01"
-    )).rejects.toThrow(/protocol|version/i);
+  it("serves a first modern HTTP request without discover or optional clientInfo", async () => {
+    const factory = vi.fn(createAgenticSdlcServer);
+    const handler = createMcpHttpHandler(factory);
+    closeCallbacks.push(handler.close);
+    const response = await handler.fetch(rawRequest(1));
+    expect(response.status).toBe(200);
+    const result = expectCompleteWireResult(await response.json());
+    expect((result["tools"] as Array<{ name: string }>).map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
+    expect(factory).toHaveBeenCalledTimes(1);
+    expect(factory).toHaveBeenCalledWith(expect.objectContaining({ era: "modern" }));
+  });
+
+  it("rejects old stdio openings despite an options override, then serves modern without discover", async () => {
+    const factory = vi.fn(createAgenticSdlcServer);
+    const [wire, transport] = InMemoryTransport.createLinkedPair();
+    const messages: unknown[] = [];
+    wire.onmessage = (message) => messages.push(message);
+    const handle = serveMcpStdio(factory, Object.assign({ transport }, { legacy: "serve" }));
+    closeCallbacks.push(async () => { await Promise.allSettled([wire.close(), handle.close()]); });
+    await wire.start();
+    for (const [index, request] of [
+      { method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "unsupported-client", version: "1.0.0" } } },
+      { method: "tools/list", params: {} },
+      { method: "tools/list", params: { _meta: { "io.modelcontextprotocol/clientCapabilities": {}, "io.modelcontextprotocol/protocolVersion": "2025-11-25" } } },
+    ].entries()) {
+      await wire.send({ jsonrpc: "2.0", id: index + 1, ...request });
+      await expect.poll(() => messages.length).toBe(index + 1);
+      expect(messages[index]).toMatchObject({ error: { code: -32022, data: { supported: [MODERN_PROTOCOL_VERSION] } } });
+      expect(factory).not.toHaveBeenCalled();
+    }
+    await wire.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+    await wire.send({ jsonrpc: "2.0", id: 4, method: "tools/list", params: modernParams() });
+    await expect.poll(() => messages.length).toBe(4);
+    expect(expectCompleteWireResult(messages[3])["tools"]).toHaveLength(13);
+    expect(factory).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    {
-      name: "a modern body with a legacy version header",
-      expectedCode: -32020,
-      buildParams: (modernParams: Record<string, unknown>) => modernParams,
-      protocolVersion: LEGACY_PROTOCOL_VERSION,
-    },
-    {
-      name: "a legacy body with a modern version header",
-      expectedCode: -32602,
-      buildParams: () => ({}),
-      protocolVersion: MODERN_PROTOCOL_VERSION,
-    },
-  ])("rejects $name instead of silently changing eras", async ({
-    expectedCode,
-    buildParams,
-    protocolVersion,
-  }) => {
-    const handler = createMcpHttpHandler();
-    const fixture = await connectDirectFetchMcp(handler, "modern");
-    closeCallbacks.push(fixture.close);
-    await fixture.client.listTools();
-    const reference = observationFor(fixture.observations, "tools/list");
-    const referenceRequest = asRecord(reference.requestBody);
-    const modernParams = asRecord(referenceRequest["params"]);
-
+    { name: "legacy initialize", method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "unsupported-client", version: "1.0.0" } } },
+    { name: "envelope-less tool call", method: "tools/call", params: { name: "create_issue_set", arguments: { issues: [{ title: "must not run", body: "no write" }], dryRun: false } } },
+    { name: "obsolete envelope revision", method: "tools/list", params: { _meta: { "io.modelcontextprotocol/clientCapabilities": {}, "io.modelcontextprotocol/protocolVersion": "2025-11-25" } } },
+  ])("rejects $name over HTTP before constructing a server", async ({ method, params }) => {
+    const factory = vi.fn(createAgenticSdlcServer);
+    const handler = createMcpHttpHandler(factory);
+    closeCallbacks.push(handler.close);
     const response = await handler.fetch(new Request("http://localhost/mcp", {
-      method: "POST",
-      headers: {
-        accept: "application/json, text/event-stream",
-        "content-type": "application/json",
-        "mcp-method": "tools/list",
-        "mcp-protocol-version": protocolVersion,
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 8001,
-        method: "tools/list",
-        params: buildParams(modernParams),
-      }),
+      method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     }));
-    const payload = asRecord(await response.json());
-
     expect(response.status).toBe(400);
-    expect(asRecord(payload["error"])).toEqual(expect.objectContaining({
-      code: expectedCode,
-    }));
-    expect(payload["result"]).toBeUndefined();
+    expect(await response.json()).toMatchObject({ error: { code: -32022, data: { supported: [MODERN_PROTOCOL_VERSION] } } });
+    expect(factory).not.toHaveBeenCalled();
   });
 
-  it.each(ERAS)("returns a method-not-found error for unknown %s requests", async (era) => {
-    const handler = createMcpHttpHandler();
-    const fixture = await connectDirectFetchMcp(handler, era);
-    closeCallbacks.push(fixture.close);
-    const reference = observationFor(
-      fixture.observations,
-      era === "modern" ? "server/discover" : "initialize"
-    );
-    const params: Record<string, unknown> = {};
-    const headers: Record<string, string> = {
-      accept: "application/json, text/event-stream",
-      "content-type": "application/json",
-    };
-    if (era === "modern") {
-      const referenceRequest = asRecord(reference.requestBody);
-      params["_meta"] = asRecord(asRecord(referenceRequest["params"])["_meta"]);
-      headers["mcp-protocol-version"] = MODERN_PROTOCOL_VERSION;
-      headers["mcp-method"] = "unknown/method";
-    }
+  it("drops a legacy HTTP notification without constructing a server", async () => {
+    const factory = vi.fn(createAgenticSdlcServer);
+    const handler = createMcpHttpHandler(factory);
+    closeCallbacks.push(handler.close);
+    const response = await handler.fetch(new Request("http://localhost/mcp", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+    }));
+    expect(response.status).toBe(202);
+    expect(await response.text()).toBe("");
+    expect(factory).not.toHaveBeenCalled();
+  });
 
+  it("rejects unsupported modern pins without invoking the server factory", async () => {
+    const factory = vi.fn(createAgenticSdlcServer);
+    await expect(connectStdioMcp(factory, "2099-01-01")).rejects.toThrow(/protocol|version/i);
+    await expect(connectDirectFetchMcp(createMcpHttpHandler(factory), "2099-01-01")).rejects.toThrow(/protocol|version/i);
+    expect(factory).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "modern body with an old version header", code: -32020, params: modernParams(), version: "2025-11-25", methodHeader: "tools/list" },
+    { name: "modern header without an envelope", code: -32602, params: {}, version: MODERN_PROTOCOL_VERSION, methodHeader: "tools/list" },
+    { name: "envelope without required client capabilities", code: -32602, params: { _meta: { "io.modelcontextprotocol/protocolVersion": MODERN_PROTOCOL_VERSION } }, version: MODERN_PROTOCOL_VERSION, methodHeader: "tools/list" },
+    { name: "method header/body disagreement", code: -32020, params: modernParams(), version: MODERN_PROTOCOL_VERSION, methodHeader: "resources/list" },
+  ])("rejects $name without invoking the server factory", async ({ code, params, version, methodHeader }) => {
+    const factory = vi.fn(createAgenticSdlcServer);
+    const handler = createMcpHttpHandler(factory);
+    closeCallbacks.push(handler.close);
     const response = await handler.fetch(new Request("http://localhost/mcp", {
       method: "POST",
-      headers,
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 9001,
-        method: "unknown/method",
-        params,
-      }),
+      headers: { accept: "application/json, text/event-stream", "content-type": "application/json", "mcp-method": methodHeader, "mcp-protocol-version": version },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 8001, method: "tools/list", params }),
     }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code } });
+    expect(factory).not.toHaveBeenCalled();
+  });
+
+  it("returns method-not-found for an unknown modern method", async () => {
+    const handler = createMcpHttpHandler();
+    closeCallbacks.push(handler.close);
+    const response = await handler.fetch(rawRequest(9001, undefined, "unknown/method"));
     const payload = asRecord(await response.json());
-    expect(asRecord(payload["error"])).toEqual(expect.objectContaining({
-      code: -32601,
-    }));
+    expect(payload["error"]).toMatchObject({ code: -32601 });
     expect(payload["result"]).toBeUndefined();
   });
 
-  it.each(
-    ERAS.flatMap((era) => (["stdio", "http"] as const).map((transport) => ({
-      era,
-      transport,
-      forwardsCancellation: era !== "legacy" || transport !== "http",
-    })))
-  )("preserves $era cancellation semantics over $transport", async ({
-    era,
-    transport,
-    forwardsCancellation,
-  }) => {
+  it.each(["stdio", "http"] as const)("propagates in-flight modern cancellation over %s", async (transport) => {
     let resolveStarted: (() => void) | undefined;
     let resolveCancelled: (() => void) | undefined;
-    let resolveWait: (() => void) | undefined;
-    let resolveCompleted: (() => void) | undefined;
-    let activeSignal: AbortSignal | undefined;
-    const started = new Promise<void>((resolve) => {
-      resolveStarted = resolve;
-    });
-    const cancelled = new Promise<void>((resolve) => {
-      resolveCancelled = resolve;
-    });
-    const completed = new Promise<void>((resolve) => {
-      resolveCompleted = resolve;
-    });
+    const started = new Promise<void>((resolve) => { resolveStarted = resolve; });
+    const cancelled = new Promise<void>((resolve) => { resolveCancelled = resolve; });
     const createServer = () => {
       const server = new McpServer({ name: "cancellation-test", version: "1.0.0" });
       server.registerTool("wait_for_cancel", {
-        inputSchema: z.object({}),
-        outputSchema: z.object({ cancelled: z.boolean() }),
+        inputSchema: z.object({}), outputSchema: z.object({ cancelled: z.boolean() }),
       }, async (_args, context) => {
-        activeSignal = context.mcpReq.signal;
         resolveStarted?.();
         await new Promise<void>((resolve) => {
-          resolveWait = resolve;
-          if (context.mcpReq.signal.aborted) {
-            resolveCancelled?.();
-            resolve();
-            return;
-          }
-          context.mcpReq.signal.addEventListener("abort", () => {
-            resolveCancelled?.();
-            resolve();
-          }, { once: true });
+          const abort = () => { resolveCancelled?.(); resolve(); };
+          if (context.mcpReq.signal.aborted) abort();
+          else context.mcpReq.signal.addEventListener("abort", abort, { once: true });
         });
-        resolveCompleted?.();
-        return {
-          content: [{ type: "text", text: "cancelled" }],
-          structuredContent: { cancelled: true },
-        };
+        return { content: [{ type: "text", text: "cancelled" }], structuredContent: { cancelled: true } };
       });
       return server;
     };
-    const fixture = transport === "stdio"
-      ? await connectStdioMcp(createServer, era)
-      : await connectDirectFetchMcp(createMcpHttpHandler(createServer), era);
-    const observations = "observations" in fixture
-      ? fixture.observations as HttpWireObservation[]
-      : undefined;
+    const fixture = transport === "stdio" ? await connectStdioMcp(createServer) : await connectDirectFetchMcp(createMcpHttpHandler(createServer));
     closeCallbacks.push(fixture.close);
     await fixture.client.listTools();
-
     const controller = new AbortController();
-    const call = fixture.client.callTool({
-      name: "wait_for_cancel",
-      arguments: {},
-    }, { signal: controller.signal });
+    const call = fixture.client.callTool({ name: "wait_for_cancel", arguments: {} }, { signal: controller.signal });
     await started;
     controller.abort();
-
-    await expect(call).rejects.toMatchObject({
-      name: "SdkError",
-      code: SdkErrorCode.RequestTimeout,
-      message: expect.stringContaining("AbortError"),
-    });
-    if (forwardsCancellation) {
-      await cancelled;
-    } else {
-      expect(observations).toBeDefined();
-      await expect.poll(() =>
-        observations?.some(
-          (observation) => observation.requestMethod === "notifications/cancelled"
-        ) ?? false
-      ).toBe(true);
-      expect(activeSignal?.aborted).toBe(false);
-      resolveWait?.();
-      await completed;
-    }
-    await expect(fixture.client.listTools()).resolves.toMatchObject({
-      tools: expect.any(Array),
-    });
+    await expect(call).rejects.toMatchObject({ name: "SdkError", code: SdkErrorCode.RequestTimeout, message: expect.stringContaining("AbortError") });
+    await settleWithin(cancelled);
+    await expect(fixture.client.listTools()).resolves.toMatchObject({ tools: expect.any(Array) });
   });
 
-  it("aborts an in-flight legacy HTTP request when its handler closes", async () => {
+  it("aborts an in-flight modern HTTP request when its handler closes", async () => {
     let resolveStarted: (() => void) | undefined;
     let resolveCancelled: (() => void) | undefined;
-    const started = new Promise<void>((resolve) => {
-      resolveStarted = resolve;
-    });
-    const cancelled = new Promise<void>((resolve) => {
-      resolveCancelled = resolve;
-    });
+    const started = new Promise<void>((resolve) => { resolveStarted = resolve; });
+    const cancelled = new Promise<void>((resolve) => { resolveCancelled = resolve; });
     const handler = createMcpHttpHandler(() => {
       const server = new McpServer({ name: "shutdown-test", version: "1.0.0" });
       server.registerTool("wait_for_shutdown", {
-        inputSchema: z.object({}),
-        outputSchema: z.object({ cancelled: z.boolean() }),
+        inputSchema: z.object({}), outputSchema: z.object({ cancelled: z.boolean() }),
       }, async (_args, context) => {
         resolveStarted?.();
         await new Promise<void>((resolve) => {
-          if (context.mcpReq.signal.aborted) {
-            resolveCancelled?.();
-            resolve();
-            return;
-          }
-          context.mcpReq.signal.addEventListener("abort", () => {
-            resolveCancelled?.();
-            resolve();
-          }, { once: true });
+          const abort = () => { resolveCancelled?.(); resolve(); };
+          if (context.mcpReq.signal.aborted) abort();
+          else context.mcpReq.signal.addEventListener("abort", abort, { once: true });
         });
-        return {
-          content: [{ type: "text", text: "cancelled" }],
-          structuredContent: { cancelled: true },
-        };
+        return { content: [{ type: "text", text: "cancelled" }], structuredContent: { cancelled: true } };
       });
       return server;
     });
-    const fixture = await connectDirectFetchMcp(handler, "legacy");
+    const fixture = await connectDirectFetchMcp(handler);
     closeCallbacks.push(fixture.close);
-
-    const call = fixture.client.callTool({
-      name: "wait_for_shutdown",
-      arguments: {},
-    });
-    const rejection = expect(call).rejects.toBeDefined();
+    const rejection = expect(fixture.client.callTool({ name: "wait_for_shutdown", arguments: {} })).rejects.toBeDefined();
     await started;
     const close = handler.close();
-
-    await cancelled;
-    await close;
+    await settleWithin(cancelled);
+    await settleWithin(close);
     await rejection;
   });
 
-  it.each(ERAS)("settles a %s HTTP request aborted while its async factory is pending", async (era) => {
-    let resolveFactoryStarted: (() => void) | undefined;
-    let resolveFactory: (() => void) | undefined;
-    const factoryStarted = new Promise<void>((resolve) => {
-      resolveFactoryStarted = resolve;
-    });
-    const factoryRelease = new Promise<void>((resolve) => {
-      resolveFactory = resolve;
-    });
-    const lateServer = new McpServer({ name: "pre-cancel-test", version: "1.0.0" });
-    const closeLateServer = vi.spyOn(lateServer, "close");
-    const handler = createMcpHttpHandler(async () => {
-      resolveFactoryStarted?.();
-      await factoryRelease;
-      return lateServer;
-    });
+  it("does not construct a server for a pre-aborted modern HTTP request", async () => {
+    const factory = vi.fn(createAgenticSdlcServer);
+    const handler = createMcpHttpHandler(factory);
     closeCallbacks.push(handler.close);
     const controller = new AbortController();
-    const response = handler.fetch(createRawEraRequest(era, 7001, controller.signal));
-
-    await factoryStarted;
     controller.abort();
-    try {
-      await expect(settleWithin(response)).resolves.toMatchObject({ status: 499 });
-    } finally {
-      resolveFactory?.();
-    }
+    await expect(settleWithin(handler.fetch(rawRequest(7000, controller.signal)))).resolves.toMatchObject({ status: 499 });
+    expect(factory).not.toHaveBeenCalled();
+  });
+
+  it("settles cancellation while a modern HTTP factory remains pending and closes its late product", async () => {
+    let resolveStarted: (() => void) | undefined;
+    let releaseFactory: (() => void) | undefined;
+    const started = new Promise<void>((resolve) => { resolveStarted = resolve; });
+    const release = new Promise<void>((resolve) => { releaseFactory = resolve; });
+    const lateServer = new McpServer({ name: "pre-cancel-test", version: "1.0.0" });
+    const closeLateServer = vi.spyOn(lateServer, "close");
+    const handler = createMcpHttpHandler(async () => { resolveStarted?.(); await release; return lateServer; });
+    closeCallbacks.push(handler.close);
+    const controller = new AbortController();
+    const response = handler.fetch(rawRequest(7001, controller.signal));
+    await started;
+    controller.abort();
+    try { await expect(settleWithin(response)).resolves.toMatchObject({ status: 499 }); }
+    finally { releaseFactory?.(); }
     await expect.poll(() => closeLateServer.mock.calls.length).toBe(1);
   });
 
-  it.each(ERAS)("settles handler close while a %s HTTP factory remains pending", async (era) => {
-    let resolveFactoryStarted: (() => void) | undefined;
-    let resolveFactory: (() => void) | undefined;
-    const factoryStarted = new Promise<void>((resolve) => {
-      resolveFactoryStarted = resolve;
-    });
-    const factoryRelease = new Promise<void>((resolve) => {
-      resolveFactory = resolve;
-    });
+  it("settles handler close while a modern HTTP factory remains pending", async () => {
+    let resolveStarted: (() => void) | undefined;
+    let releaseFactory: (() => void) | undefined;
+    const started = new Promise<void>((resolve) => { resolveStarted = resolve; });
+    const release = new Promise<void>((resolve) => { releaseFactory = resolve; });
     const lateServer = new McpServer({ name: "factory-close-test", version: "1.0.0" });
     const closeLateServer = vi.spyOn(lateServer, "close");
-    const handler = createMcpHttpHandler(async () => {
-      resolveFactoryStarted?.();
-      await factoryRelease;
-      return lateServer;
-    });
-    const response = handler.fetch(createRawEraRequest(era, 7003));
-
-    await factoryStarted;
+    const handler = createMcpHttpHandler(async () => { resolveStarted?.(); await release; return lateServer; });
+    const response = handler.fetch(rawRequest(7003));
+    await started;
     const close = handler.close();
-    let closedResponse: Response | undefined;
     try {
-      [closedResponse] = await settleWithin(Promise.all([response, close]));
-    } finally {
-      resolveFactory?.();
-      await Promise.allSettled([response, close]);
-    }
-
-    expect(closedResponse).toMatchObject({ status: 499 });
+      const [closedResponse] = await settleWithin(Promise.all([response, close]));
+      expect(closedResponse.status).toBe(499);
+    } finally { releaseFactory?.(); await Promise.allSettled([response, close]); }
     await expect.poll(() => closeLateServer.mock.calls.length).toBe(1);
   });
 
   it("does not connect a modern factory product handed off in the same tick as close", async () => {
-    let resolveFactoryStarted: (() => void) | undefined;
+    let resolveStarted: (() => void) | undefined;
     let resolveFactory: (() => void) | undefined;
     let resolveConnect: (() => void) | undefined;
-    const factoryStarted = new Promise<void>((resolve) => {
-      resolveFactoryStarted = resolve;
-    });
-    const connectRelease = new Promise<void>((resolve) => {
-      resolveConnect = resolve;
-    });
+    const started = new Promise<void>((resolve) => { resolveStarted = resolve; });
+    const connectRelease = new Promise<void>((resolve) => { resolveConnect = resolve; });
     const lateServer = new McpServer({ name: "factory-handoff-test", version: "1.0.0" });
-    const factoryProduct = new Promise<McpServer>((resolve) => {
-      resolveFactory = () => resolve(lateServer);
-    });
-    const connectLateServer = vi.spyOn(lateServer, "connect").mockImplementation(async () => {
-      await connectRelease;
-    });
+    const product = new Promise<McpServer>((resolve) => { resolveFactory = () => resolve(lateServer); });
+    const connectLateServer = vi.spyOn(lateServer, "connect").mockImplementation(async () => { await connectRelease; });
     const closeLateServer = vi.spyOn(lateServer, "close").mockResolvedValue();
-    const handler = createMcpHttpHandler(() => {
-      resolveFactoryStarted?.();
-      return factoryProduct;
-    });
-    const response = handler.fetch(createRawEraRequest("modern", 7004));
-
-    await factoryStarted;
+    const handler = createMcpHttpHandler(() => { resolveStarted?.(); return product; });
+    const response = handler.fetch(rawRequest(7004));
+    await started;
     resolveFactory?.();
     let close: Promise<void> | undefined;
-    await new Promise<void>((resolve) => {
-      queueMicrotask(() => {
-        close = handler.close();
-        resolve();
-      });
-    });
-
+    await new Promise<void>((resolve) => { queueMicrotask(() => { close = handler.close(); resolve(); }); });
     try {
       const [closedResponse] = await settleWithin(Promise.all([response, close!]));
       await new Promise<void>((resolve) => setImmediate(resolve));
-      expect(closedResponse).toMatchObject({ status: 499 });
+      expect(closedResponse.status).toBe(499);
       expect(connectLateServer).not.toHaveBeenCalled();
       expect(closeLateServer).toHaveBeenCalledTimes(1);
-    } finally {
-      resolveConnect?.();
-      await Promise.allSettled([response, close ?? handler.close()]);
-    }
+    } finally { resolveConnect?.(); await Promise.allSettled([response, close ?? handler.close()]); }
   });
 
-  it("bounds legacy HTTP factory failures without exposing internal details", async () => {
-    const handler = createMcpHttpHandler(() => {
-      throw new Error("secret-factory-detail");
-    });
+  it("bounds modern HTTP factory failures without exposing internal details", async () => {
+    const handler = createMcpHttpHandler(() => { throw new Error("secret-factory-detail"); });
     closeCallbacks.push(handler.close);
-
-    const response = await handler.fetch(new Request("http://localhost/mcp", {
-      method: "POST",
-      headers: {
-        accept: "application/json, text/event-stream",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 7002,
-        method: "tools/list",
-        params: {},
-      }),
-    }));
+    const response = await handler.fetch(rawRequest(7002));
     const body = await response.text();
-
     expect(response.status).toBe(500);
-    expect(JSON.parse(body)).toEqual({
-      jsonrpc: "2.0",
-      error: { code: -32603, message: "Internal server error" },
-      id: null,
-    });
+    expect(JSON.parse(body)).toMatchObject({ jsonrpc: "2.0", error: { code: -32603, message: "Internal server error" } });
     expect(body).not.toContain("secret-factory-detail");
   });
 });

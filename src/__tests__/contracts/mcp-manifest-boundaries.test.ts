@@ -862,6 +862,74 @@ describe("output guarantee compatibility boundaries", () => {
     );
   });
 
+  it.each([
+    ["string", "null"], ["boolean", "null"], ["string", "number"],
+  ])("accepts equivalent pure primitive anyOf and type unions for %j", (...types) => {
+    for (const reversed of [false, true]) {
+      const anyOf = { anyOf: types.map((type) => ({ type })) };
+      const union = { type: [...types].reverse() };
+      const assign = (property: Record<string, unknown>, value: Record<string, unknown>) => {
+        for (const key of Object.keys(property)) delete property[key];
+        Object.assign(property, value);
+      };
+      const result = compare(
+        (raw) => { assign(inputProperty(raw), reversed ? union : anyOf); assign(outputProperty(raw), reversed ? union : anyOf); },
+        (raw) => { assign(inputProperty(raw), reversed ? anyOf : union); assign(outputProperty(raw), reversed ? anyOf : union); }
+      );
+      expect(result.breaking).toEqual([]);
+    }
+  });
+
+  it("recognizes primitive union equivalence inside an unchanged nullable object without rewriting either manifest", () => {
+    const oldRaw = rawSnapshot(), newRaw = rawSnapshot();
+    const nullableObject = (value: Record<string, unknown>) => ({ anyOf: [
+      { type: "object", properties: { value }, required: ["value"], additionalProperties: false }, { type: "null" },
+    ] });
+    Object.assign(outputProperty(oldRaw), nullableObject({ anyOf: [{ type: "string" }, { type: "null" }] }));
+    Object.assign(outputProperty(newRaw), nullableObject({ type: ["string", "null"] }));
+    const oldManifest = manifest(oldRaw), newManifest = manifest(newRaw);
+    const before = JSON.stringify([oldManifest, newManifest]);
+    expect(compareMcpContracts(oldManifest, newManifest).breaking).toEqual([]);
+    expect(JSON.stringify([oldManifest, newManifest])).toBe(before);
+  });
+
+  it("still rejects real primitive input narrowing and output widening across union representations", () => {
+    const result = compare(
+      (raw) => {
+        delete inputProperty(raw).type; inputProperty(raw).anyOf = [{ type: "string" }, { type: "null" }];
+        delete outputProperty(raw).type; outputProperty(raw).anyOf = [{ type: "string" }, { type: "null" }];
+      },
+      (raw) => { inputProperty(raw).type = "string"; outputProperty(raw).type = ["string", "null", "number"]; }
+    );
+    expect(result.breaking).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "input_type_narrowed" }),
+      expect.objectContaining({ code: "output_type_weakened" }),
+    ]));
+  });
+
+  it.each([
+    { type: "string", format: "uri" },
+    { type: "string", pattern: "^safe$" },
+    { type: "string", enum: ["safe"] },
+    { type: "object" }, { type: "array" }, { type: "unknown" }, { $ref: "#/$defs/value" },
+  ])("keeps constrained, nonprimitive and unknown anyOf branches behind manual review: %j", (branch) => {
+    const result = compare(
+      (raw) => { delete outputProperty(raw).type; outputProperty(raw).anyOf = [branch, { type: "null" }]; },
+      (raw) => { outputProperty(raw).type = ["string", "null"]; }
+    );
+    expect(result.breaking).toContainEqual(expect.objectContaining({ code: "output_schema_composition_changed" }));
+  });
+
+  it.each(["default", "const", "enum"])("does not reinterpret literal %s data as schema unions", (keyword) => {
+    const oldValue = { anyOf: [{ type: "string" }, { type: "null" }] };
+    const newValue = { type: ["string", "null"] };
+    const result = compare(
+      (raw) => { inputProperty(raw)[keyword] = keyword === "enum" ? [oldValue] : oldValue; },
+      (raw) => { inputProperty(raw)[keyword] = keyword === "enum" ? [newValue] : newValue; }
+    );
+    expect(result.breaking.length).toBeGreaterThan(0);
+  });
+
   it("keeps an optional property inside a closed nullable anyOf behind manual review", () => {
     const nullableObject = () => ({
       anyOf: [

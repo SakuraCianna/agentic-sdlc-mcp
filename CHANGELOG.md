@@ -2,10 +2,20 @@
 
 All notable changes to this project are documented here. Release history is also available on the [GitHub Releases page](https://github.com/SakuraCianna/agentic-sdlc-mcp/releases).
 
-## [Unreleased]
+## [2.0.0] - Candidate
+
+### Changed
+
+- Serve only MCP `2026-07-28` over stdio and loopback HTTP. Reject legacy initialization and remove the project-owned legacy HTTP adapter; old clients can pin published 1.11.0.
+- Pin SDK server/client 2.4.0, Node adapter 2.1.2 and Express adapter 2.0.2. Keep Node 22+ and the 13-tool/five-resource business interface.
+- Route shared protocol/evaluation and contract collectors through modern production entries. Validate raw result metadata and cache fields, old-request rejection and existing lifecycle/security boundaries.
+- Retire legacy runtime replay and the 2025-only Conformance pilot from active publication. Preserve historical schema data and migrate Inspector and candidate contract evidence to modern mode.
+- Consolidate v1.10 implementation history and remove its never-published release draft; document modern client requirements and migration.
+- Refresh vulnerable transitive dependencies within the declared ranges and raise Vitest/coverage to the patched 4.1.12 floor; keep the MCP SDK pins unchanged.
 
 ### Fixed
 
+- Compare semantically identical primitive JSON Schema unions consistently across Zod output formats, while retaining failure checks for constrained and unknown compositions.
 - Keep the PR assessment's general scope disclaimer separate from evidence limitations, avoiding false `incomplete_packet` invalidations for unchanged complete snapshots while retaining revalidation for actual evidence gaps. Previously saved snapshots are not rewritten.
 - Allow bounded Inspector fixture cold startup under parallel test load, retain hard failure/cleanup deadlines, and ensure real HTTP fixture tests close child processes when assertions fail.
 - Reconcile roadmap, delivery plan and adoption docs with the published 1.11.0 Release/npm/Registry evidence; preserve unverified client and user-pilot status and distinguish existing Release attachments from future publication automation.

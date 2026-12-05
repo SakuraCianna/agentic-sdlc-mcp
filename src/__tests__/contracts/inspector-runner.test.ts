@@ -10,11 +10,12 @@ import {
   assertInspectorOutputIsSafe,
   createInspectorEnvironment,
   createInspectorStdioArguments,
+  createInspectorServerConfig,
   parseInspectorJsonOutput,
 } from "../../../scripts/run-inspector-contracts.mjs";
 
 describe("Inspector contract runner", () => {
-  it("pins Inspector 2 and builds an explicit ad-hoc stdio target", () => {
+  it("pins Inspector 2 and selects an explicit modern-only session config", () => {
     const harnessPath = path.resolve("scripts", "fixtures", "deny-external-fetch.mjs");
     const environment = createInspectorEnvironment({
       parentEnvironment: { HOME: "C:\\Users\\Example", PATH: "C:\\Windows\\System32" },
@@ -30,14 +31,14 @@ describe("Inspector contract runner", () => {
     expect(INSPECTOR_VERSION).toBe("2.0.0");
     expect(argumentsList).toContain("--cli");
     expect(argumentsList).toContain("tools/list");
-    expect(argumentsList).toContain(path.join(path.resolve("project-root"), "dist", "index.js"));
-    expect(argumentsList).not.toContain("--config");
+    const serverConfig = createInspectorServerConfig({ projectRoot: path.resolve("project-root"), serverEnvironment: environment }).mcpServers["contract-target"];
+    expect(serverConfig).toMatchObject({ protocolEra: "modern", command: process.execPath, args: [path.join(path.resolve("project-root"), "dist", "index.js")] });
+    expect(argumentsList).toContain(path.join(path.resolve("inspector-state"), "modern-server.json"));
+    expect(argumentsList).toContain("--config");
     expect(argumentsList).not.toContain("--catalog");
-    expect(argumentsList).toContain(`GITHUB_TOKEN=${INSPECTOR_PLACEHOLDER_TOKEN}`);
-    expect(argumentsList).toContain(`NODE_OPTIONS=--import=${pathToFileURL(harnessPath).href}`);
-    expect(argumentsList).toContain(
-      `MCP_INSPECTOR_HARNESS_MARKER_PATH=${path.join(path.resolve("inspector-state"), "server-harness.marker")}`
-    );
+    expect(serverConfig?.env).toMatchObject({ GITHUB_TOKEN: INSPECTOR_PLACEHOLDER_TOKEN });
+    expect(serverConfig?.env).toMatchObject({ NODE_OPTIONS: `--import=${pathToFileURL(harnessPath).href}` });
+    expect(serverConfig?.env).toMatchObject({ MCP_INSPECTOR_HARNESS_MARKER_PATH: path.join(path.resolve("inspector-state"), "server-harness.marker") });
   });
 
   it("removes inherited credentials, isolates Inspector state, and preserves HOME", () => {

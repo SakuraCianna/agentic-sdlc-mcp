@@ -285,6 +285,51 @@ function canonical(value: JsonValue | undefined): string {
   return JSON.stringify(value);
 }
 
+/** Compare equivalent primitive unions without interpreting literal JSON data as schemas. */
+function normalizeComparableSchema(schema: JsonObject): JsonObject {
+  const normalized = { ...schema };
+  const normalizeSubschema = (value: JsonValue): JsonValue => {
+    const object = objectValue(value);
+    return object ? normalizeComparableSchema(object) : value;
+  };
+  for (const key of ["properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependencies"]) {
+    const schemas = objectValue(schema[key]);
+    if (schemas) normalized[key] = Object.fromEntries(
+      Object.entries(schemas).map(([name, value]) => [name, normalizeSubschema(value)])
+    );
+  }
+  for (const key of ["additionalProperties", "additionalItems", "contains", "propertyNames", "not", "if", "then", "else", "unevaluatedProperties", "unevaluatedItems", "items"]) {
+    const value = schema[key];
+    if (value !== undefined) normalized[key] = key === "items" && Array.isArray(value)
+      ? value.map(normalizeSubschema) : normalizeSubschema(value);
+  }
+  for (const key of ["anyOf", "oneOf", "allOf", "prefixItems"]) {
+    const value = schema[key];
+    if (Array.isArray(value)) normalized[key] = value.map(normalizeSubschema);
+  }
+
+  const primitiveTypes = new Set(["string", "number", "integer", "boolean", "null"]);
+  const branches = normalized.anyOf;
+  if (!Object.hasOwn(normalized, "type") && Array.isArray(branches) && branches.length > 0) {
+    const types = branches.map((branch) => {
+      const object = objectValue(branch);
+      return object && Object.keys(object).length === 1 && typeof object.type === "string" && primitiveTypes.has(object.type)
+        ? object.type : undefined;
+    });
+    if (types.every((type): type is string => type !== undefined) && new Set(types).size === types.length) {
+      delete normalized.anyOf;
+      normalized.type = types;
+    }
+  }
+  if (Array.isArray(normalized.type) && normalized.type.length > 0 &&
+    normalized.type.every((type): type is string => typeof type === "string" && primitiveTypes.has(type)) &&
+    new Set(normalized.type).size === normalized.type.length) {
+    const types = [...normalized.type].sort(compareStableStrings);
+    normalized.type = types.length === 1 ? types[0]! : types;
+  }
+  return normalized;
+}
+
 function addBreaking(
   changes: McpContractChange[],
   code: string,
@@ -881,8 +926,8 @@ function compareTool(
     comparison.nonBreaking
   );
   compareInputSchema(
-    baseline.inputSchema,
-    current.inputSchema,
+    normalizeComparableSchema(baseline.inputSchema),
+    normalizeComparableSchema(current.inputSchema),
     `${path}.inputSchema`,
     comparison
   );
@@ -896,8 +941,8 @@ function compareTool(
     );
   } else if (baseline.outputSchema && current.outputSchema) {
     compareOutputSchema(
-      baseline.outputSchema,
-      current.outputSchema,
+      normalizeComparableSchema(baseline.outputSchema),
+      normalizeComparableSchema(current.outputSchema),
       `${path}.outputSchema`,
       comparison
     );

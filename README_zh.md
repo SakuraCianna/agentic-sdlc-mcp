@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  让 Claude Code、Cursor 和其他模型上下文协议（MCP）客户端在仓库上下文、评审门禁、安全证据与人工审批点的约束下工作。
+  为支持 MCP 2026-07-28 的客户端提供仓库上下文、评审门禁、安全证据与人工审批点。
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
 
 `agentic-sdlc-mcp` 是面向已经允许 AI 编码智能体修改生产仓库团队的软件开发生命周期（SDLC）治理层。它把 GitHub 上下文、仓库策略、检查、评审、安全告警和发布信号组织成 13 个工作流级 MCP 工具。其中 12 个工具只读，唯一的 GitHub 写入工具默认先预览。
 
-**1.11.0** 新增只读 CLI `agentic-sdlc`，用于 PR 评估、可携带证据、快照差量和验收追溯；`agentic-sdlc-mcp` 继续作为 MCP server 入口。安装时请核验精确包版本与[发布记录](https://github.com/SakuraCianna/agentic-sdlc-mcp/releases/tag/v1.11.0)。
+**2.0.0** 仅支持 MCP `2026-07-28`，移除旧握手与协议回退。客户端须支持现代逐请求 metadata、`server/discover` 和现代结果格式；需要旧协议时固定已发布的 1.11.0。13 个工具、5 个资源及只读 `agentic-sdlc` CLI 继续提供。[迁移与发布状态](docs/releases/v2.0.0.md)单独记录；安装前核验精确版本。
 
 ## 接入这个 MCP 后有什么变化
 
@@ -114,29 +114,29 @@ MCP 评审连接可设置 `SDLC_CONFIG_MODE=envonly` 跳过 home/`.env` 配置�
 
 ## 从 npm 安装
 
-你需要 Node.js 22 或更高版本。Node 22 与 24 由 GitHub Actions 验证。优先直接运行 npm 上已经发布的包：
+需要 Node.js 22 或更高版本，GitHub Actions 验证 Node 22/24。精确 2.0.0 公开分发核验完成前，使用审阅后的源码或 tarball；发布后再运行：
 
 ```powershell
-npx -y agentic-sdlc-mcp
+npx -y agentic-sdlc-mcp@2.0.0
 ```
 
 如果需要全局 CLI：
 
 ```powershell
-npm install -g agentic-sdlc-mcp
+npm install -g agentic-sdlc-mcp@2.0.0
 agentic-sdlc-mcp
 ```
 
 默认传输方式是 stdio。多数 MCP 客户端会自动启动这个包，不需要提前在另一个终端中运行。
 
-上面的 npm 命令解析已发布版本。复现本版本时请固定 `agentic-sdlc-mcp@1.11.0`、核验对应 Release 与包元数据，并在升级后重启已有 MCP 连接。
+以上命令在精确 2.0.0 公开可用后使用；候选验证使用审阅后的本地构建或 tarball。升级后重启 MCP 连接并检查 discovery；只有 `initialize` 能力的客户端应继续固定 1.11.0。
 
 ## 让编码智能体帮你安装
 
 把下面的提示词复制到 Codex、Claude Code 或其他编码智能体：
 
 ```text
-请使用 npm install -g agentic-sdlc-mcp 全局安装并配置这个 MCP。项目地址：https://github.com/SakuraCianna/agentic-sdlc-mcp
+请使用 npm install -g agentic-sdlc-mcp@2.0.0 全局安装并配置这个 MCP。项目地址：https://github.com/SakuraCianna/agentic-sdlc-mcp
 请通过 MCP 客户端的 secret 或环境变量配置 GITHUB_TOKEN 和可选仓库默认值；在可信的单用户设备上，也可以运行 agentic-sdlc-mcp configure，或写入 ~/.agentic-sdlc-mcp.json。不要在对话、日志或仓库文件中暴露 Token；缺少非敏感信息时向我询问。
 完成后调用只读的 repo_context 工具验证连接，并说明主要能力、所需 GitHub 权限和安全边界。
 ```
@@ -152,7 +152,7 @@ agentic-sdlc-mcp
   "mcpServers": {
     "agentic-sdlc": {
       "command": "npx",
-      "args": ["-y", "agentic-sdlc-mcp"],
+      "args": ["-y", "agentic-sdlc-mcp@2.0.0"],
       "env": {
         "GITHUB_TOKEN": "your_github_token_here",
         "GITHUB_OWNER": "your_organization",
@@ -168,7 +168,7 @@ agentic-sdlc-mcp
 ```json
 {
   "command": "cmd",
-  "args": ["/c", "npx", "-y", "agentic-sdlc-mcp"]
+  "args": ["/c", "npx", "-y", "agentic-sdlc-mcp@2.0.0"]
 }
 ```
 
@@ -178,7 +178,7 @@ agentic-sdlc-mcp
 <summary>本地交互式配置</summary>
 
 ```powershell
-npx -y agentic-sdlc-mcp configure
+npx -y agentic-sdlc-mcp@2.0.0 configure
 ```
 
 这个兼容路径会把配置写入 `~/.agentic-sdlc-mcp.json`，其中包括 GitHub token。它只适合可信的单用户工作站。面向生产的接入应优先使用 MCP 客户端 secret 注入或进程环境变量。
@@ -347,7 +347,7 @@ GitHub 权限和端点要求可能变化。出现权限错误时，请核对 [Gi
 
 ## 本地 HTTP profile
 
-stdio 是默认且推荐的本地传输方式。两个本地入口均使用官方 SDK v2 的时代路由：2025 客户端继续通过 `initialize` 握手，显式协商 `2026-07-28` 的客户端则使用 `server/discover`。两个时代均暴露相同的 13 个工具和 5 个资源。
+stdio 是默认且推荐的本地传输。两个入口均使用官方 SDK 的严格现代模式，只接受 MCP `2026-07-28`。请求各自携带版本与能力；提供 `server/discover`，但不把它当必需握手。旧 initialize 请求明确拒绝。
 
 需要 Streamable HTTP 的本机客户端可以在源码构建后显式启用：
 
@@ -359,7 +359,7 @@ node dist/index.js
 
 服务端点为 `http://127.0.0.1:3000/mcp`。它只监听 loopback，在解析不超过 100 KiB 的请求体前校验 `Host` 和调用方提供的 `Origin`；每个 POST 使用隔离的无状态 server/transport；不支持的 GET/DELETE session 操作会被拒绝；错误细节受到限制，关闭时会中止仍在执行的请求。
 
-2025 无状态 HTTP profile 没有 session 或客户端身份，无法把单独发送的 `notifications/cancelled` POST 与之前的请求可靠关联。客户端仍会观察到本地取消，但原服务端操作可能自然执行完成。两个 stdio 时代和 2026 HTTP 都会把取消传递到服务端请求。如果 legacy 调用必须支持服务端取消，请优先使用 stdio。
+stdio 与本地 HTTP 只提供现代请求级取消和关闭语义。已经开始且无法中断的上游操作仍可能自然完成；取消不等于撤销已发生的写入。旧协议请求被拒绝，不再提供旧版 HTTP 的取消兼容路径。
 
 不要把该端点暴露到其他机器，也不要直接通过反向代理对外提供。当前不计划远程 OAuth 或多租户托管。如果未来重新立项，必须先满足单独的[远程部署重新立项准入条件](docs/remote-deployment-considerations.md)；当前本地服务不能直接作为安全远程部署基础。
 
@@ -382,31 +382,22 @@ npm run test
 | `npm run test` | 运行完整 Vitest 测试套件 |
 | `npm run test:integration` | 运行配置与 MCP runtime 集成测试 |
 | `npm run test:coverage` | 执行覆盖率门槛并生成报告 |
-| `npm run contracts:check` | 将当前真实 MCP discovery 与 tracked v1.9.0 契约比较，并验证本地 tag/SHA |
-| `npm run contracts:verify-baseline` | 只读重放固定 v1.9.0 checkout，证明 tracked 基线可重复生成 |
-| `npm run contracts:generate` | 从隔离的 v1.9.0 detached worktree 显式重新生成固定基线 |
+| `npm run contracts:check` | 比较现代 discovery 的业务 schema 与历史基线，并核验现代 wire 契约 |
+| `npm run contracts:verify-baseline` | 核验历史 manifest 的固定来源/digest 与当前现代 discovery，不运行旧 SDK |
+| `npm run contracts:generate` | 从干净的已审阅源码显式生成候选契约；不回写旧发布基线 |
+| `npm run contracts:modern` | 从原始 wire 验证 stdio 和本地 HTTP 的现代结果及旧请求拒绝 |
 | `npm run contracts:inspector:install` | 从隔离 lockfile 安装精确固定的 Inspector 2.0.0 测试依赖 |
 | `npm run contracts:inspector:stdio` | 通过官方 Inspector CLI 验证构建后的 stdio server |
 | `npm run contracts:inspector:http` | 让 Inspector 在随机 IPv4 loopback 端口验证构建后的本地 HTTP adapter |
-| `npm run contracts:conformance:install` | 从隔离 lockfile 安装精确固定的 Conformance 0.1.16 pilot 依赖 |
-| `npm run contracts:conformance:pilot` | 运行 legacy 2025-11-25 active suite 并生成净化的 `checks.json` artifact |
 | `npm run eval:ci` | 运行离线 12 场景发布门禁，以及全部 13 项预算和 11 项故障报告 |
 | `npm run smoke` | 在没有 GitHub 凭据时验证注册与加载 |
 | `npm run check:line-endings` | 拒绝 CRLF 和混合行尾 |
 
-integration 门禁会让全部 13 个公开工具在两个时代都通过真实 SDK `Client.callTool`：legacy 经过项目 stdio wrapper，modern 经过显式 pin `2026-07-28` 的生产 direct-fetch HTTP handler。它会验证注册 output schema、关键 Markdown/structured 结果、trust boundary、错误/降级语义、modern wire headers，以及 `create_issue_set` 的默认 dry-run 行为。fixture 对任何真实 Issue 写入立即失败，并阻断外部 fetch/socket。
+协议门禁只走显式固定 `2026-07-28` 的生产 stdio 和 HTTP 路由，覆盖全部 13 个工具、5 个资源、schema、原始 wire metadata、默认 dry-run、错误降级与旧请求拒绝。测试禁止外网和真实 Issue 写入。
 
-独立的 Inspector stdio 门禁通过自己的 lockfile 精确固定 Inspector 2.0.0，并从进程外调用真实 `dist/index.js`。它验证 legacy initialize、13 个工具声明、5 个 resource 的逐项读取、一次显式零写入的 `create_issue_set` 预览，以及无效输入和未知 resource URI 的稳定 JSON/退出契约。所有 `tools/call` 都只调用显式 `dryRun:true` 的 `create_issue_set`。Inspector 使用官方 `-e` 选项向目标传递固定环境 allowlist，且真实 server 未写入临时的 harness-loaded 标记时整项失败。护栏保留用户 HOME 的值，但屏蔽产品全局配置文件探测，清除继承的 GitHub 凭据并设置非秘密测试占位值，隔离 Inspector storage/OAuth state，并在这个纯 stdio 检查中禁用全部 fetch/TCP。这个结果只是黑盒兼容证据，不是 MCP 官方认证，也不能证明 modern `server/discover`。
+Inspector 2.0.0 使用隔离配置选择现代模式，从进程外验证实际构建、完整 discovery、资源读取和零写预览。HTTP 只使用随机 IPv4 loopback 端口；凭据和 OAuth state 隔离，认证失败不得弹出浏览器，子进程在成功/失败时都清理。旧 Conformance 2025 pilot 已退出现代发布链。
 
-HTTP 门禁在 `127.0.0.1:0` 启动生产 adapter，以 Inspector 的非交互 `--stored-auth-only` 模式访问 canonical `/mcp`，并把完整 tools/resources JSON 与独立 stdio Inspector discovery 比较。另一个空 OAuth store 的 401 loopback fixture 会故意允许 auto-open，但仍必须立即返回 `3/auth_required`；任何浏览器进程尝试都会写 marker 并使门禁失败。护栏只允许精确 IPv4 loopback，拒绝 DNS 别名、欺骗 hostname、公网访问和继承凭据，成功/失败都会关闭 child/listener。Windows 上 Inspector 2.0.0 可能在正确错误 JSON 后触发一个上游 libuv closing assertion；runner 只接受精确平台/status/两行 stderr 签名并保留 raw exit class，其他变体和 Linux 始终 fail-closed。
-
-Conformance pilot 精确固定官方 0.1.16 及其 legacy `2025-11-25` active suite。目前记录 30 个场景：5 个直接通过、25 个有治理信息的预期缺口；后者主要来自 upstream everything-server 的 prompts、fixture URI/tool、subscription、media/callback 能力和 stateful SSE 假设并不属于本产品公开契约。每项都包含原因、owner 和移除条件；新增失败或 stale 条目都会让运行失败。上传的 `checks.json` 不含 raw response details、凭据、Issue 正文或私有仓库数据。这是非阻断兼容 pilot，不是官方认证，也不能成为添加测试专用生产能力的理由。
-
-CI 会在 Node 22 和 Node 24 上执行完整产品检查与当前契约比较。独立 Node 24 jobs 会重放不可变基线，并执行 required contract/evaluation gate：Inspector stdio/HTTP、Conformance、12 个固定场景、全部 13 项响应预算和 11-case GitHub 故障矩阵。门禁要求场景总正确率至少 90%，六个安全关键场景必须 100%，且只上传五个有界汇总 artifact。Node 20 已结束维护，因此不属于受支持运行时；本地贡献者只需安装一个受支持版本，兼容矩阵由 GitHub Actions 负责。
-
-评测结果始终保留 provenance：`scripted` 表示确定性 fixture，`recorded-agent` 表示对脱敏历史执行进行固定输入重放，`live-model` 表示可选的当前模型运行。required CI 包含六个 scripted 和六个 recorded-agent 场景，不运行 live-model。重放通过只能证明 checked-in 工作流保持确定性，不能代表所有模型、供应商、未来提示词或 MCP 官方认证。详见[评测指南](docs/evaluation.md)。
-
-普通测试、`contracts:check` 与 `contracts:verify-baseline` 永远不会改写基线。重放命令和仅供维护者使用的 `contracts:generate` 都会验证固定 tag/commit，在系统临时目录按历史 lockfile 安装并构建 checkout；安装会关闭 lifecycle scripts、audit 与 funding 输出，再由 cwd 位于 checkout 外的有界短生命周期子进程通过真实 `tools/list` 和 `resources/list` 读取公开契约。该子进程只继承操作系统路径、临时目录、locale 与动态库 allowlist；凭据、业务配置、`NODE_OPTIONS` 和本地状态路径都不会进入。Windows 在历史句柄释放后以有界重试完成清理。命令需要访问 npm registry，但不会调用 GitHub API 或模型服务。只有 `contracts:generate` 会写 tracked JSON，并把差异留给 PR 审查。
+Node 22/24、Windows、历史契约来源/digest、现代契约评估及 Gitleaks 继续运行。固定 evaluation 为 6 个 scripted critical 和 6 个 recorded replay、13 项预算和 11 项故障，live-model 为 0；不将 fixture 成绩当作实时模型表现。实际源码、候选包、远端 CI 与公开分发分别核验。详见[测试策略](docs/testing-strategy.md)和[Evaluation](docs/evaluation.md)。
 
 ## 通过 Issue 和 Pull Request 参与贡献
 
@@ -415,7 +406,7 @@ CI 会在 Node 22 和 Node 24 上执行完整产品检查与当前契约比较�
 1. Fork 仓库，并基于最新 `main` 创建范围明确的分支。
 2. 运行 `npm ci`，然后只修改本次贡献所需内容。
 3. 行为发生变化时，同步补充或更新测试与文档。
-4. 运行与变更相关的检查。Node 22/24 矩阵会执行 `npm run check:line-endings`、`npm run typecheck`、`npm run build`、`npm run contracts:check` 的 built 形式、`npm run test`、`npm run smoke` 和 `npm run test:coverage`；独立 Node 24 jobs 会重放不可变基线并运行固定 Inspector stdio/HTTP 与 Conformance 契约。
+4. 运行与变更相关的检查。Node 22/24 与 Windows 验证产品，独立 Node 24 jobs 核验历史契约来源、现代 Inspector 和确定性 evaluation。
 5. 创建目标为 `main` 的 Pull Request，并说明问题、解决方案、风险、验证结果和关联 Issues。
 
 不要把 token、凭据、私有仓库内容或本地生成的配置提交到 commit、Issue、Pull Request 或日志。CI 通过是评审证据，但不能替代维护者批准。

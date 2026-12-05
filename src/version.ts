@@ -1,4 +1,4 @@
 export const SERVER_INFO = {
   name: "agentic-sdlc-mcp",
-  version: "1.11.0",
+  version: "2.0.0",
 } as const;

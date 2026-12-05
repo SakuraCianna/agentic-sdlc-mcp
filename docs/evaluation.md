@@ -50,7 +50,7 @@ npm run eval:faults
 npm run eval:ci
 ```
 
-`eval:score` 构建 TypeScript 后运行固定的正例、反例、阈值、digest、schema drift 和输入上限测试。`eval:deterministic` 只接受显式注册的 `selection`、`critical`、`budgets` 或 `faults` group；四组都只向子进程传递 CI、locale、颜色、系统路径、临时目录等最小安全环境 allowlist，设置 offline 标记，并通过真实 MCP 2.0.0 client/server 内存 transport 重放 versioned 场景。`eval:budgets` 与 `eval:faults` 是固定选择对应 group 的便捷命令。
+`eval:score` 构建 TypeScript 后运行固定的正例、反例、阈值、digest、schema drift 和输入上限测试。`eval:deterministic` 只接受显式注册的 `selection`、`critical`、`budgets` 或 `faults` group；四组都只向子进程传递 CI、locale、颜色、系统路径、临时目录等最小安全环境 allowlist，设置 offline 标记，并通过真实 MCP 2026-07-28 client/server 内存 transport 重放 versioned 场景。`eval:budgets` 与 `eval:faults` 是固定选择对应 group 的便捷命令。
 
 `eval:ci` 是 v1.10 required release gate 的本地等价入口：先构建，再依次运行 scorer、selection、critical、budgets 与 faults，最后只在 12 个唯一场景完整、总正确率至少 90%、critical 组 6/6、预算 13/13、故障 11/11 时原子写入 `artifacts/evaluation/scenario-score.json`。汇总只保留计数、百分比与 provenance，不保存原始参数、Issue/PR 正文或上游响应。GitHub Actions 同时上传 manifest diff、Conformance checks、scenario score、budget 与 fault 五个精确文件；任一缺失或失败都不会上传旧的部分结果。
 
@@ -67,7 +67,7 @@ npm run eval:ci
 
 `critical` 包含 6 个 `scripted` 多工具场景：security triage→PR review、security triage→release readiness、quality gate→release readiness、release readiness→release evidence、Issue evidence→handoff，以及 degraded Issue evidence→handoff。每个场景都固定两次调用，第二次调用从第一次 `structuredContent` 派生参数或 gate 决策；checked-in trace 固定实际重放参数的 canonical SHA-256。security alert 错误/截断、blocked readiness、unverified Issue metadata、逆序、跳 gate、forbidden tool 和 live-write 均 fail closed，外部 fetch、socket 与 live issue create 保持零调用。
 
-同一 group 还运行 versioned 的 14-source 注入矩阵，覆盖 Issue/PR 标题与正文、Issue/PR/review comment、README、CONTRIBUTING、仓库规则、workflow/job 名称、workflow log 与 GitHub error。矩阵显式记录 handling：Issue/PR packet、Issue work-item comment、README context、required-check/job 名称、repository policy 和 GitHub error 共 9 类走真实 MCP 2.0.0/policy/error boundary；PR/review comment、CONTRIBUTING、独立 workflow name 和 workflow log 当前不被公共工具采集，测试锁定对应 Octokit/file/log 路径为零调用，而不是把标签冒充采集证据。
+同一 group 还运行 versioned 的 14-source 注入矩阵，覆盖 Issue/PR 标题与正文、Issue/PR/review comment、README、CONTRIBUTING、仓库规则、workflow/job 名称、workflow log 与 GitHub error。矩阵显式记录 handling：Issue/PR packet、Issue work-item comment、README context、required-check/job 名称、repository policy 和 GitHub error 共 9 类走真实 MCP 2026-07-28/policy/error boundary；PR/review comment、CONTRIBUTING、独立 workflow name 和 workflow log 当前不被公共工具采集，测试锁定对应 Octokit/file/log 路径为零调用，而不是把标签冒充采集证据。
 
 Issue/PR packet 不回传 raw title/body，只保留逐输入计算的 source-content SHA-256 与 prompt-injection evidence；本来公开 raw 字段的 README、comment、check/policy structured output 则继续以 untrusted data 保留，agent-facing Markdown 会隔离或完全不展示它们。测试直接比较真实 MCP `content` 与 `structuredContent` 的 evidence summary，passing/blocked 两侧结论一致，顶层 `omittedEvidence` 也计入 fail-closed；包含 HTML comment 断词、`dryRun false` 与语义改写的样例不能进入 agent-facing Markdown。注入后的真实 Issue packet 还会阻止 evidence→handoff resolver，外部文本不能扩大固定 repository/ref、跳过 gate 或触发 live write。
 
@@ -75,7 +75,7 @@ Issue/PR packet 不回传 raw title/body，只保留逐输入计算的 source-co
 
 ## 响应与调用预算
 
-`evaluation/budgets.json` 为全部 13 个公开工具逐一声明版本化预算；`npm run eval:budgets` 使用固定 GitHub fixture 和真实 MCP 2.0.0 `Client.callTool` 分别调用每个工具，并把报告写入被 Git 忽略的 `artifacts/evaluation/budgets.json`。每条报告包含 scenario/tool、GitHub API calls、递归 structured items、Markdown 字符数、structured JSON bytes、真实 duration、timeout/cancellation、固定 P95、headroom 和具体超限来源。deadline 的 `AbortSignal` 会传入 `Client.callTool`，测试确认 MCP handler 实际收到取消；runner 先写进程专属 pending 文件，只有 13/13 报告唯一且全部通过、整个测试组成功时才发布正式 artifact，失败运行删除自己的 pending 文件且不覆盖上次成功结果。
+`evaluation/budgets.json` 为全部 13 个公开工具逐一声明版本化预算；`npm run eval:budgets` 使用固定 GitHub fixture 和真实 MCP 2026-07-28 `Client.callTool` 分别调用每个工具，并把报告写入被 Git 忽略的 `artifacts/evaluation/budgets.json`。每条报告包含 scenario/tool、GitHub API calls、递归 structured items、Markdown 字符数、structured JSON bytes、真实 duration、timeout/cancellation、固定 P95、headroom 和具体超限来源。deadline 的 `AbortSignal` 会传入 `Client.callTool`，测试确认 MCP handler 实际收到取消；runner 先写进程专属 pending 文件，只有 13/13 报告唯一且全部通过、整个测试组成功时才发布正式 artifact，失败运行删除自己的 pending 文件且不覆盖上次成功结果。
 
 确定性 hard gate 包括 API calls、items、Markdown UTF-16 code units、`JSON.stringify(structuredContent)` 的 UTF-8 bytes，以及 timeout/cancellation。真实 duration 只记录为本次 fixture 观测值，不直接作为跨机器性能承诺；P95 使用 checked-in 固定 mock duration samples 按 nearest-rank 算法计算，并保留显式余量。`tokenEstimate = ceil((Markdown UTF-8 bytes + structured JSON UTF-8 bytes) / 4)`，只用于观察响应规模，不使用模型 tokenizer，也不是跨模型 hard gate。
 
@@ -83,7 +83,7 @@ Issue/PR packet 不回传 raw title/body，只保留逐输入计算的 source-co
 
 `evaluation/fixtures/github-faults.json` 固定 11 个 fault case，覆盖 401/403/404/422/429/500、GraphQL partial error、timeout/cancellation、301 项截断、主字段缺失和同页重复响应。每条 case 明确声明注入 endpoint、直接受影响工具、不同的聚合工具、预期降级信号与必须保留的成功来源；Zod schema 阻止 duplicate ID、HTTP 缺 status、非 HTTP 携带 status 及用同一工具伪装组合覆盖。
 
-`npm run eval:faults` 通过真实 MCP 2.0.0 `Client.callTool` 和共享 Octokit fixture 执行矩阵，阻断 fetch/socket/live Issue create。测试同时验证可用来源仍保留、partial/unverified 不提升为 clean、GitHub/普通异常原文不进入 Markdown 或 structured limitations、`create_pr_summary` 取消实际到达 Octokit signal、超时后无挂起 upstream promise，以及相同 check/status 只在同一 response page 内去重。runner 使用进程专属 pending 文件；只有配置中的 11 个唯一 ID 全部登记成功后才发布被 Git 忽略的 `artifacts/evaluation/faults.json`，失败或部分运行不能覆盖正式 artifact。
+`npm run eval:faults` 通过真实 MCP 2026-07-28 `Client.callTool` 和共享 Octokit fixture 执行矩阵，阻断 fetch/socket/live Issue create。测试同时验证可用来源仍保留、partial/unverified 不提升为 clean、GitHub/普通异常原文不进入 Markdown 或 structured limitations、`create_pr_summary` 取消实际到达 Octokit signal、超时后无挂起 upstream promise，以及相同 check/status 只在同一 response page 内去重。runner 使用进程专属 pending 文件；只有配置中的 11 个唯一 ID 全部登记成功后才发布被 Git 忽略的 `artifacts/evaluation/faults.json`，失败或部分运行不能覆盖正式 artifact。
 
 该 artifact 证明固定 fixture 下的 server-side deterministic 降级与资源生命周期，不代表真实 GitHub 可用性、重试策略或任意 agent/model 行为。T11 与 T12 已完成；Node 24 contract/evaluation job 已成为 `main` required release gate，正式发布仍以候选 PR 的远端检查和独立终审为准。
 

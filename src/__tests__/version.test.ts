@@ -14,12 +14,12 @@ describe("SERVER_INFO", () => {
     };
 
     expect(SERVER_INFO.name).toBe(packageJson.name);
-    expect(SERVER_INFO.version).toBe("1.11.0");
+    expect(SERVER_INFO.version).toBe("2.0.0");
     expect(SERVER_INFO.version).toBe(packageJson.version);
     expect(packageJson.dependencies["@modelcontextprotocol/sdk"]).toBeUndefined();
-    expect(packageJson.dependencies["@modelcontextprotocol/server"]).toBe("2.0.0");
-    expect(packageJson.dependencies["@modelcontextprotocol/node"]).toBe("2.0.0");
-    expect(packageJson.dependencies["@modelcontextprotocol/express"]).toBe("2.0.0");
-    expect(packageJson.devDependencies["@modelcontextprotocol/client"]).toBe("2.0.0");
+    expect(packageJson.dependencies["@modelcontextprotocol/server"]).toBe("2.4.0");
+    expect(packageJson.dependencies["@modelcontextprotocol/node"]).toBe("2.1.2");
+    expect(packageJson.dependencies["@modelcontextprotocol/express"]).toBe("2.0.2");
+    expect(packageJson.devDependencies["@modelcontextprotocol/client"]).toBe("2.4.0");
   });
 });

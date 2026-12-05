@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { fileURLToPath } from "node:url";
+import { collectCurrentMcpContractInChild } from "../../../scripts/lib/pinned-mcp-contract.mjs";
 
 import {
   resolveContractTimeout,
@@ -12,6 +14,14 @@ afterEach(() => {
 });
 
 describe("MCP contract collector deadline", () => {
+  it("collects modern discovery through the built production entry with an isolated child", () => {
+    const current = collectCurrentMcpContractInChild(fileURLToPath(new URL("../../../", import.meta.url)));
+    expect(current.wire).toEqual({ supportedVersions: ["2026-07-28"], legacy: "reject" });
+    expect(current.server).toMatchObject({ name: "agentic-sdlc-mcp", version: "2.0.0" });
+    expect(current.tools).toHaveLength(13);
+    expect(current.resources).toHaveLength(5);
+  });
+
   it("uses the documented default discovery timeout", () => {
     expect(resolveContractTimeout()).toBe(15_000);
   });

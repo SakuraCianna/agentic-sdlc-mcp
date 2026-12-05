@@ -128,7 +128,7 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Replay immutable v1.9.0 baseline
+      - name: Verify immutable audit data and modern production discovery
         run: node scripts/verify-mcp-baseline.mjs
 
   inspector-stdio-contract:
@@ -149,16 +149,12 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             tools/inspector/package-lock.json
-            tools/conformance/package-lock.json
 
       - name: Install product dependencies
         run: npm ci
 
       - name: Install pinned Inspector without lifecycle scripts
         run: npm run contracts:inspector:install
-
-      - name: Install pinned Conformance runner without lifecycle scripts
-        run: npm run contracts:conformance:install
 
       - name: Check current MCP manifest
         run: npm run contracts:check
@@ -169,8 +165,8 @@ jobs:
       - name: Verify loopback HTTP through Inspector 2
         run: npm run contracts:inspector:http
 
-      - name: Run legacy MCP Conformance pilot
-        run: npm run contracts:conformance:pilot
+      - name: Verify modern-only raw wire over stdio and loopback HTTP
+        run: npm run contracts:modern
 
       - name: Run deterministic evaluation release gate
         run: npm run eval:ci
@@ -178,10 +174,10 @@ jobs:
       - name: Upload sanitized contract and evaluation evidence
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: v1.10-contract-evaluation-node-24
+          name: v2-modern-contract-evaluation-node-24
           path: |
             artifacts/contracts/manifest-diff.json
-            artifacts/conformance/v0.1.16/checks.json
+            artifacts/contracts/modern-wire.json
             artifacts/evaluation/scenario-score.json
             artifacts/evaluation/budgets.json
             artifacts/evaluation/faults.json

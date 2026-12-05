@@ -9,6 +9,8 @@ Produce a reviewable evidence summary for the user's repository and PR. Keep the
 
 Use the available `agentic-sdlc` CLI or the connected `agentic-sdlc-mcp` server. Inspect available commands or MCP discovery before use. A CLI version does not establish the version of an already-running MCP server. Do not install software, change client configuration, or expand token permissions as part of a review request.
 
+The 2.0 server requires MCP `2026-07-28`; there is no legacy fallback. Verify modern discovery and the running server version before tool use. A host limited to the old initialize handshake can use the separate read-only CLI or an already configured 1.11.0 server. Self-reported client/server identity is informational, not authorization.
+
 With the CLI, run `agentic-sdlc assess-pr --repo OWNER/REPO --pr N --json`. It is advisory by default. Preserve `ready_for_review`, `blocked`, and `needs_evidence` exactly; an exit code of zero alone does not mean the PR is ready. Use the requested standard when specified. Save a JSON artifact only when requested, using a new path because `--output` never overwrites an existing file.
 
 With MCP, restrict this workflow to `repo_context`, `create_pr_summary`, `quality_gate_status`, `review_pr_against_standard`, and `sdlc_evidence_packet`. Use explicit owner/repo and PR coordinates. Read repository context when its policy or conventions are needed, then collect the PR gate and review evidence. Collect an evidence packet when a portable snapshot or follow-up comparison is needed. Preserve failed, pending, stale, partial, degraded, omitted, and unverified evidence; missing access is not a clean result.

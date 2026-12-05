@@ -11,7 +11,6 @@ import {
   MODERN_PROTOCOL_VERSION,
   type ConnectedDirectFetchFixture,
   type ConnectedMcpEntryFixture,
-  type McpProtocolEra,
 } from "./fixtures/mcp-client.js";
 import { MCP_TOOL_CONTRACT_CASES } from "./fixtures/mcp-contract-cases.js";
 import {
@@ -50,12 +49,12 @@ function structuredObject(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-async function connectEra(era: McpProtocolEra): Promise<ConnectedMcpEntryFixture> {
-  if (era === "legacy") return connectStdioMcp(createAgenticSdlcServer, era);
-  return connectDirectFetchMcp(createMcpHttpHandler(createAgenticSdlcServer), era);
+async function connectTransport(transport: "stdio" | "http"): Promise<ConnectedMcpEntryFixture> {
+  if (transport === "stdio") return connectStdioMcp(createAgenticSdlcServer);
+  return connectDirectFetchMcp(createMcpHttpHandler(createAgenticSdlcServer));
 }
 
-describe.each(["legacy", "modern"] as const)("%s full tool contract matrix", (era) => {
+describe.each(["stdio", "http"] as const)("modern %s full tool contract matrix", (transport) => {
   let connection: ConnectedMcpEntryFixture;
   let externalFetch: ReturnType<typeof vi.fn>;
   let socketConnect: ReturnType<typeof vi.spyOn>;
@@ -77,7 +76,7 @@ describe.each(["legacy", "modern"] as const)("%s full tool contract matrix", (er
     socketPrototypeConnect = vi.spyOn(net.Socket.prototype, "connect").mockImplementation(() => {
       throw new Error("external socket is forbidden in the MCP contract matrix");
     });
-    connection = await connectEra(era);
+    connection = await connectTransport(transport);
   });
 
   afterEach(async () => {
@@ -90,6 +89,8 @@ describe.each(["legacy", "modern"] as const)("%s full tool contract matrix", (er
   });
 
   it("calls all 13 tools through Client.callTool with validated structured output", async () => {
+    expect(connection.client.getProtocolEra()).toBe("modern");
+    expect(connection.client.getNegotiatedProtocolVersion()).toBe(MODERN_PROTOCOL_VERSION);
     expect(MCP_TOOL_CONTRACT_CASES.map((testCase) => testCase.name)).toEqual(TOOL_NAMES);
 
     for (const testCase of MCP_TOOL_CONTRACT_CASES) {
@@ -136,7 +137,7 @@ describe.each(["legacy", "modern"] as const)("%s full tool contract matrix", (er
     expect(socketCreateConnection).not.toHaveBeenCalled();
     expect(socketPrototypeConnect).not.toHaveBeenCalled();
 
-    if (era === "modern") {
+    if (transport === "http") {
       const calls = (connection as ConnectedDirectFetchFixture).observations.filter(
         (observation) => observation.requestMethod === "tools/call"
       );
@@ -147,6 +148,26 @@ describe.each(["legacy", "modern"] as const)("%s full tool contract matrix", (er
       expect(calls.every((observation) =>
         observation.mcpMethodHeader === "tools/call"
       )).toBe(true);
+      expect(calls.map((observation) => observation.mcpNameHeader)).toEqual(TOOL_NAMES);
+      for (const observation of calls) {
+        const params = structuredObject(structuredObject(observation.requestBody).params);
+        expect(params._meta).toMatchObject({
+          "io.modelcontextprotocol/protocolVersion": MODERN_PROTOCOL_VERSION,
+          "io.modelcontextprotocol/clientCapabilities": expect.any(Object),
+          "io.modelcontextprotocol/clientInfo": {
+            name: "integration-test-modern-client",
+            version: "1.0.0",
+          },
+        });
+        expect(structuredObject(observation.responseBody).result).toMatchObject({
+          resultType: "complete",
+          _meta: expect.objectContaining({
+            "io.modelcontextprotocol/serverInfo": expect.objectContaining({
+              name: "agentic-sdlc-mcp",
+            }),
+          }),
+        });
+      }
     }
   });
 

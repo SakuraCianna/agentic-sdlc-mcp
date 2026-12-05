@@ -2,7 +2,7 @@
 
 ## 当前交付校准（2026-12-06）
 
-**1.11.0 已于 2026-10-15 发布，维护收尾后下一版拟发布现代协议专用的 2.0.0。** 13 个 MCP 工具、独立 `agentic-sdlc` CLI、PR assessment、证据连续性、保守验收追溯和安全恢复均已交付；原 v1.10 未单独公开分发的契约与 evaluation 改进也已纳入。[2.0.0 设计](superpowers/specs/2026-12-06-modern-mcp-only.md)聚焦只支持 MCP `2026-07-28`，移除旧协议实现并迁移验证链；目前待设计确认，尚未修改运行时或发布。组织治理、签名证据和远程部署保留为独立条件触发备忘。
+**1.11.0 已于 2026-10-15 发布，现代协议专用 2.0.0 的设计已确认，正在实施和验证。** 13 个 MCP 工具、独立 `agentic-sdlc` CLI、PR assessment、证据连续性、保守验收追溯和安全恢复继续复用。[2.0.0 设计](superpowers/specs/2026-12-06-modern-mcp-only.md)聚焦只支持 MCP `2026-07-28`，移除旧协议实现并迁移验证链；实际发布状态见[2.0.0 记录](releases/v2.0.0.md)。组织治理、签名证据和远程部署保留为独立条件触发备忘。
 
 已重新核验发布 tag、npm `gitHead` 和发布流水线均指向 `ba87d5f6f32a125537c0f4e20ed3ce50da0bb2e8`，Registry 返回精确的 1.11.0 身份；详见[分发证据](releases/v1.11.0.md#published-distribution-record)。该发布记录不证明后续维护工作树已发布或通过远端 CI。
 
@@ -1674,9 +1674,9 @@ interface ToolDependencies {
 - 如确有运维需求，再设计低基数 metrics、correlation、redaction、retention 和本地有界 buffer；远程 telemetry 必须显式 opt-in，后端失败不改变工具结论。
 - 不把 token、私有源码、Issue/PR 正文或私有路径写入日志、label、共享 artifact 或试点汇总；不以 coverage 百分比替代正确性与用户收益。
 
-### v2.0: 仅支持现代 MCP 协议（待设计确认）
+### v2.0: 仅支持现代 MCP 协议（实施与验证中）
 
-本轮主版本变更由移除 2025 协议支持触发。范围包括严格现代入口、现代请求/结果格式、测试与契约采集、Inspector/发布门禁及客户端迁移；具体顺序和验收见[发布设计](superpowers/specs/2026-12-06-modern-mcp-only.md)。业务工具、GitHub 证据与安全默认值继续复用，旧客户端回退到已发布 1.11.0。设计确认后再实施并执行完整发布核验。
+本轮主版本变更由移除 2025 协议支持触发。范围包括严格现代入口、现代请求/结果格式、测试与契约采集、Inspector/发布门禁及客户端迁移；具体顺序和验收见[发布设计](superpowers/specs/2026-12-06-modern-mcp-only.md)。业务工具、GitHub 证据与安全默认值继续复用，旧客户端回退到已发布 1.11.0。设计已确认，完成代码、包验证与主干门禁后正式发布，并分别核验 npm 与 Registry。
 
 ### 条件触发备忘：组织治理、签名证据与可演进契约
 
@@ -1777,7 +1777,7 @@ interface ToolDependencies {
 | P1 | `sdlc_evidence_packet` 与可信 handoff | 统一 verified/unverified/stale/partial 证据语义 | ✅ v1.9.0 |
 | P1 | MCP 契约与 Agent evaluation | 保留可重复的兼容、预算与故障验证，区别 replay 与 live-model | ✅ 已随 v1.11.0 发布 |
 | P0 | 用户可使用的 PR 证据交付 | CLI、assessment、continuity、验收追溯、客户端配方和安全恢复 | ✅ v1.11.0 已发布；当前仅维护收尾 |
-| P0 | 现代 MCP 专用 2.0.0 | 去除旧协议路径，同步现代测试、契约与发布验证 | 设计待确认；尚未实施或发布 |
+| P0 | 现代 MCP 专用 2.0.0 | 去除旧协议路径，同步现代测试、契约与发布验证 | 设计已确认；实施与验证中，分发以发布记录为准 |
 | P1 | 授权用户试点 | 以真实任务的失败样本与匿名收益记录决定下一步 | 方案完成；尚未执行，收尾后再决定是否启动 |
 | P2 | 供应链制品与运行可观测性 | Actions SHA/coverage、本地制品准备与 Release 附件已具备；自动发布、独立签名与 metrics 按需评估 | 已交付范围见发布记录；其余条件触发 |
 | P2 | 组织策略与签名 evidence | 由真实组织治理或持久化需求触发，不与协议升级绑定 | 后续独立立项 |

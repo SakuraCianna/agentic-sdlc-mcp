@@ -1,5 +1,6 @@
 import { fork, spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
+import { writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -179,38 +180,27 @@ function appendInspectorOperationArguments(
   return argumentsList;
 }
 
-export function createInspectorStdioArguments({
-  projectRoot,
-  method,
-  serverEnvironment,
-  toolName,
-  toolArguments,
-  uri,
-}) {
-  const argumentsList = [
-    "--cli",
-    process.execPath,
-    path.join(projectRoot, "dist", "index.js"),
-    "--cwd",
-    projectRoot,
-  ];
+export function createInspectorServerConfig({ projectRoot, serverEnvironment, transport = "stdio", serverUrl }) {
+  const env = {};
   for (const name of SERVER_ENVIRONMENT_NAMES) {
     const value = serverEnvironment[name];
-    if (value === undefined || value.length === 0) {
-      throw new Error(`Inspector server environment is missing ${name}.`);
-    }
-    argumentsList.push("-e", `${name}=${value}`);
+    if (value === undefined || value.length === 0) throw new Error(`Inspector server environment is missing ${name}.`);
+    env[name] = value;
   }
-  return appendInspectorOperationArguments(argumentsList, {
-    method,
-    toolName,
-    toolArguments,
-    uri,
-  });
+  return { mcpServers: { "contract-target": transport === "http"
+    ? { type: "streamable-http", url: serverUrl, protocolEra: "modern" }
+    : { command: process.execPath, args: [path.join(projectRoot, "dist", "index.js")], cwd: projectRoot, env, protocolEra: "modern" } } };
+}
+
+export function createInspectorStdioArguments({ method, serverEnvironment, toolName, toolArguments, uri }) {
+  return appendInspectorOperationArguments([
+    "--cli", "--config", path.join(serverEnvironment.MCP_STORAGE_DIR, "modern-server.json"), "--server", "contract-target",
+  ], { method, toolName, toolArguments, uri });
 }
 
 export function createInspectorHttpArguments({
   serverUrl,
+  configPath,
   method,
   toolName,
   toolArguments,
@@ -237,7 +227,7 @@ export function createInspectorHttpArguments({
   }
 
   return appendInspectorOperationArguments(
-    ["--cli", parsed.href, "--transport", "http", "--stored-auth-only"],
+    ["--cli", "--config", configPath, "--server", "contract-target", "--stored-auth-only"],
     { method, toolName, toolArguments, uri }
   );
 }
@@ -505,9 +495,12 @@ function invokeInspector({
   uri,
   inheritedSensitiveValues,
 }) {
+  const configPath = path.join(environment.MCP_STORAGE_DIR, "modern-server.json");
+  writeFileSync(configPath, `${JSON.stringify(createInspectorServerConfig({ projectRoot, serverEnvironment: environment, transport, serverUrl }))}\n`, { encoding: "utf8", mode: 0o600 });
   const inspectorArguments = transport === "http"
     ? createInspectorHttpArguments({
         serverUrl,
+        configPath,
         method,
         toolName,
         toolArguments,
@@ -646,7 +639,8 @@ async function runInspectorContractOperations({
   markerPath,
   invoke,
 }) {
-  const initialize = requireSuccess(invoke({ method: "initialize" }), "initialize");
+  // Inspector 2 calls this operation initialize, but in modern config it only reads cached server/discover identity.
+  const initialize = requireSuccess(invoke({ method: "initialize" }), "cached modern discovery");
   const harnessMarker = await fs.readFile(markerPath, "utf8");
   if (harnessMarker !== "server-harness-loaded\n") {
     throw new Error("Inspector target did not load the fail-closed server harness.");
@@ -658,8 +652,8 @@ async function runInspectorContractOperations({
   if (serverInfo.name !== "agentic-sdlc-mcp" || serverInfo.version !== packageDocument.version) {
     throw new Error("Inspector initialize returned unexpected server identity or version.");
   }
-  if (initialize.protocolVersion !== "2025-11-25") {
-    throw new Error("Inspector initialize did not negotiate the pinned legacy protocol version.");
+  if (initialize.protocolVersion !== "2026-07-28") {
+    throw new Error("Inspector cached discovery did not report the modern protocol revision.");
   }
 
   const discovery = collectInspectorDiscovery(invoke);
@@ -853,7 +847,7 @@ async function verifyInspectorStoredAuthOnly(projectRoot) {
       projectRoot,
       transport: "http",
       serverUrl: server.serverUrl,
-      method: "initialize",
+      method: "tools/list",
       inheritedSensitiveValues,
     });
     const failure = requireFailure(
