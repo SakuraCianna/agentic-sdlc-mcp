@@ -2,6 +2,8 @@
 
 **Goal:** Deliver trustworthy PR decisions, safe Issue recovery, practical diagnostics, evidence continuity and release-ready distribution while preserving the 13-tool MCP interface.
 
+**Status (rechecked 2026-12-06):** Delivered in published 1.11.0 from `ba87d5f6f32a125537c0f4e20ed3ce50da0bb2e8`. [Distribution evidence](../../releases/v1.11.0.md#published-distribution-record) records release-commit CI, npm and Registry results. This plan's local test counts below are historical release validation; subsequent maintenance fixes require new validation. Real client sessions and the external pilot remain unverified.
+
 **Architecture:** Reuse existing GitHub evidence and policy evaluators behind a read-only CLI and optional Actions job. Keep evidence comparison and acceptance mapping pure and bounded. Additive MCP fields preserve old clients; explicit GitHub identities and immutable SHAs bind decisions. Existing coding agents continue to execute code.
 
 **Tech stack:** TypeScript, Zod, MCP SDK 2.0.0, Octokit, Vitest, GitHub Actions, npm OIDC.
@@ -57,7 +59,7 @@ Files: src/assessment/continuity.ts, acceptance.ts, docs/evidence-continuity.md 
 - [x] Add an opt-in reusable PR Actions workflow using an exact published reviewer package, no PR checkout or execution, read-only permissions and explicit advisory/enforce mode.
 - [x] Add a Windows configuration/stdio/CLI smoke job. A configured job is distinct from evidence of a remote successful run.
 - [x] Implement local prepare-only tarball, lockfile-derived production CycloneDX SBOM and SHA-256 manifest generation; inspect actual package files and bind versions/source digests/HEAD/dirty state without publishing or signing.
-- [ ] Independently verify final release tag/source/public-package consistency through the existing npm/Registry OIDC publication workflows; signed attestations and publication of prepared SBOM/manifest remain separate work.
+- [x] Independently verify the final tag target, exact npm version/gitHead and Registry identity through the existing successful OIDC publication workflows. Release SBOM/manifest/checksum attachments are present; automatic attachment publishing, independent signatures and full artifact-content verification remain separate work.
 - [x] Provide Claude Code, Codex, Cursor and Copilot recipes plus a portable review Skill. Distinguish documented configurations, SDK/package smoke and actual client sessions.
 - [x] Update README/README_zh, ROADMAP, CHANGELOG and a new release note. Record v1.10's public-distribution gap without fabricating a historical release.
 - [x] Include a privacy-preserving external pilot checklist and aggregate scorecard; do not claim pilot outcomes without participants.
@@ -78,4 +80,4 @@ npm run contracts:conformance:pilot
 - [x] Verify the actual tarball CLI/MCP in an ignored artifact-validation directory under the original project, without creating a development worktree or checkout. Both bins and legacy/modern stdio metadata previews passed; the package has 252 files and the lockfile-only production SBOM has 89 components.
 - [x] Independently review spec compliance and code quality, repair findings and repeat relevant checks. Final local coverage is 79 files / 1,956 tests; contract, Inspector, Conformance baseline and deterministic evaluation checks passed. Historical-source replay runs in existing remote CI because its local implementation creates a worktree. The initial Linux CI SBOM display-name failure was reproduced and fixed across npm 10/11/12 with exact identity checks preserved.
 - [x] Commit only task files in four functional commits, push `feature/sdlc-delivery` and create [PR #107](https://github.com/SakuraCianna/agentic-sdlc-mcp/pull/107). The two pre-existing user documents remain uncommitted; no attribution trailers were added. Remote verification status is available in that PR's checks.
-- [ ] Public release follows completed PR/required checks and the user's existing authorization; never bypass branch protection or fabricate remote results. Report any concrete remaining approval/access requirement.
+- [x] Public 1.11.0 Release and npm/Registry publication completed after PR #107 and release-commit CI. The tag and npm gitHead match the released commit; see the distribution record above. This does not authorize a new release or establish CI for later maintenance changes.
